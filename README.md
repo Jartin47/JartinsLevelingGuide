@@ -8,7 +8,7 @@ on both factions, including the Skyborne.
 Type `/jlg` in game. The tracker is on screen from the start: right-click it for its menu. The minimap button shows or hides it (left-click) and opens Options (right-click).
 
 ## Install
-1. Download the latest `JartinsLevelingGuide-<version>.zip` from Releases.
+1. Download the latest `JartinsLevelingGuide.zip` from Releases.
 2. Unzip it into `World of Warcraft\_forever_\Interface\AddOns\` so you have `AddOns\JartinsLevelingGuide\JartinsLevelingGuide.toc`.
 3. Restart the game and enable it on the AddOns screen. TomTom is optional (map waypoints).
 
