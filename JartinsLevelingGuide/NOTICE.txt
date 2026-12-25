@@ -1,0 +1,91 @@
+Jartin's Leveling Guide - its licence, and where each part of it comes from
+=========================================================================
+
+Copyright (C) 2026 Jartin
+
+This addon is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, version 3 (GPL-3.0). The full text of the licence is in LICENSE.txt.
+
+This addon is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+In short: use it, share it and change it. If you share a changed version, share
+it under the same licence, keep the notices in the files, and keep the credit in
+section 2.
+
+1. The guide's own work
+   The code (every .lua and .xml file here, the tools and tests in the guide's
+   repository, and the uploader in its own), the choice and order of the quests in the routes, the
+   story and step texts, and the leveling talent builds in TalentPaths.lua, which
+   the guide's own combat simulators worked out.
+   Copyright (C) 2026 Jartin. GPL-3.0.
+
+2. Data from ForeverDB.net (https://foreverdb.net)
+   Who gives a quest and who takes it, where they stand, where each part of a
+   quest is done, quest numbers and levels, who carries a quest's items, the
+   numbers of NPCs and zones, and how long travel takes. This data is in the route
+   files (Routes\*.lua) and in QuestMobs.lua, QuestSpots.lua, NpcIds.lua,
+   TravelData.lua, Dungeons.lua, Zones.lua and Travel.lua. Each of those files
+   says so in a line that starts
+
+       -- Data: ForeverDB.net (https://foreverdb.net)
+
+   Copyright (C) 2026 ForeverDB.net. ForeverDB.net publishes its data under
+   GPL-3.0 with an attribution term (section 7(b) of the GPL), and that term
+   passes on to you. If you copy or share this addon, any of its files, or data
+   taken from them, in any form, you must keep those lines and the other notices
+   in the files, and show this credit, with the link, where your work lists its
+   credits and sources:
+
+       Data from ForeverDB.net (https://foreverdb.net)
+
+   The data exists because ForeverDB's players recorded it in WoW Forever.
+   Thank you to them and to ForeverDB.net.
+
+3. Data that ForeverDB.net has from others
+   ForeverDB.net labels where each of its records comes from. What reached this
+   guide through it keeps the licence of its source:
+
+   - QuestieDB (https://github.com/Questie/QuestieDB), the database of the
+     Questie addon. Copyright (C) the Questie and QuestieDB contributors.
+     GPL-3.0. Givers, hand-ins and places of quests that no ForeverDB player
+     had seen yet. The guide marks the steps that rest on it as not confirmed
+     and replaces them as players confirm them in WoW Forever. Thank you to the
+     Questie team and contributors.
+
+   - CMaNGOS classic-db (https://github.com/cmangos/classic-db), the open World
+     of Warcraft Classic 1.12 world database. Copyright (C) the CMaNGOS project
+     and its contributors. GPL-3.0. Classic values where WoW Forever's own are
+     missing, such as who carries an item or where an objective is. They may
+     differ in WoW Forever. Thank you to the CMaNGOS project.
+
+   - Drop counts of the Forever Drop Tables contributors
+     (https://github.com/valcheffnet/DropTables), CC BY-SA 4.0
+     (https://creativecommons.org/licenses/by-sa/4.0/), which ForeverDB.net
+     shares under GPL-3.0. Part of those counts come from Blackthornes Farmer
+     (https://github.com/Blackthornes/Blackthornes_Farmer, MIT licence,
+     Copyright (c) 2026 Blackthornes), from Efficient Games ("Data from
+     Efficient Games (https://efficient.games), licensed under CC BY 4.0
+     (https://creativecommons.org/licenses/by/4.0/)") and from Everloot ("Data
+     from Everloot (https://everloot.app), CC BY-SA 4.0"). The guide holds none
+     of the counts. Which creature it names for a quest item can rest on them.
+
+   - AllTheThings (https://github.com/ATTWoWAddon/AllTheThings), MIT licence,
+     Copyright (c) 2026 AllTheThings WoW Addon. The giver of a few quests that
+     no other source has one for.
+
+4. Other sources of facts
+   - The WoW Forever guides of wowforeverinfo.com and wow-pro.com: which quests
+     a zone has and in which order they are offered. No text of theirs is used:
+     the story and step texts are the guide's own.
+   - The addon ForeverDungeonJournal: which quests belong to which dungeon.
+     Facts only; none of its code or texts.
+   - What players of this guide recorded in WoW Forever and shared with its
+     author: quest givers, hand-ins and places, flight masters and travel times.
+
+5. World of Warcraft
+   World of Warcraft, WoW Forever and their names, places and characters are
+   trademarks or property of Blizzard Entertainment, Inc. This addon is not
+   affiliated with or endorsed by Blizzard Entertainment.

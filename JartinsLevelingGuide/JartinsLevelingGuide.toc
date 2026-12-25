@@ -1,0 +1,48 @@
+## Interface: 16001
+## Title: Jartin's Leveling Guide
+## Notes: Story-first quest guide with gear advice for every class. /jlg
+## X-License: GPL-3.0-only
+## Author: Jartin
+## Version: 2.20.3
+## SavedVariables: JLGDB
+## OptionalDeps: TomTom
+
+Zones.lua
+Data.lua
+Dungeons.lua
+QuestMobs.lua
+NpcIds.lua
+QuestSpots.lua
+TalentPaths.lua
+Specs.lua
+Sim.lua
+Core.lua
+Engine.lua
+Nav.lua
+Drops.lua
+Collector.lua
+Measure.lua
+Share.lua
+TravelData.lua
+Travel.lua
+Roads.lua
+Runs.lua
+Routes\Shared_40_50.lua
+Routes\Dungeon_Quests.lua
+Routes\Shared_30_45.lua
+Routes\Start_Alliance.lua
+Routes\Start_Horde.lua
+Routes\Start_Zephras.lua
+Routes\Alliance_10_30.lua
+Routes\Horde_10_30.lua
+Routes\Alliance_30_40.lua
+Routes\Horde_30_40.lua
+Routes\Alliance_40_50.lua
+Routes\Horde_40_50.lua
+Routes\Both_50_60.lua
+Routes\Class_Quests.lua
+UI.lua
+Windows.lua
+Talents.lua
+Automation.lua
+Assist.lua

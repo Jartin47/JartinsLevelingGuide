@@ -1,0 +1,552 @@
+-- Windows.lua: the floating arrow, the data-code window, the Options window and the minimap button.
+local _, ns = ...
+local UI, N = ns.UI, ns.Nav
+local C = UI.COLORS
+local BD = BackdropTemplateMixin and "BackdropTemplate" or nil
+
+local function S() return ns.db.settings end
+
+-- ====================================================================== floating arrow
+local Arrow = {}
+ns.Arrow = Arrow
+local arrow
+local ARROW_TEX = "Interface\\AddOns\\JartinsLevelingGuide\\Media\\Arrow"
+local DEFAULT_POS = { "TOP", UIParent, "TOP", 0, -140 }
+local function setWhy(why)
+  Arrow.why = why
+  if ns.db and ns.db.api then ns.db.api.arrow = why or "pointing" end -- saved, so the guide's author can see it
+end
+local function buildArrow()
+  arrow = CreateFrame("Frame", "JLGArrow", UIParent)
+  Arrow.frame = arrow
+  arrow:SetSize(56, 62)
+  arrow:SetFrameStrata("MEDIUM")
+  arrow:SetClampedToScreen(true)
+  UI.movable(arrow, "arrowPos")
+  UI.loadPos(arrow, "arrowPos", DEFAULT_POS)
+  arrow.tex = arrow:CreateTexture(nil, "ARTWORK")
+  -- the addon's own arrow (Media/Arrow.tga); the minimap's arrow if the client can't load it
+  local ok = arrow.tex:SetTexture(ARROW_TEX)
+  if ok == false or (ok == nil and arrow.tex.GetTexture and not arrow.tex:GetTexture()) then arrow.tex:SetTexture("Interface\\Minimap\\MinimapArrow") end
+  arrow.tex:SetSize(42, 42)
+  arrow.tex:SetPoint("TOP", 0, 0)
+  arrow.dist = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  arrow.dist:SetPoint("TOP", arrow.tex, "BOTTOM", 0, 2)
+  arrow.label = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  arrow.label:SetPoint("TOP", arrow.dist, "BOTTOM", 0, -1)
+  arrow.label:SetWidth(160)
+  arrow:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Jartin's Leveling Guide")
+    local st = arrow.step
+    if st then GameTooltip:AddLine(UI.stepText(st):gsub("\n.*", ""), 1, 1, 1, true) end
+    -- the whole trip, leg by leg, when it is more than a walk
+    local Tr, Ro = ns.Travel, ns.Roads
+    local ok, way = pcall(function() return st and Tr and Ro and Tr.route(st, Tr.map.quick()) end)
+    local legs = ok and way and Ro.lines(way) or {}
+    if #legs > 1 then
+      for _, l in ipairs(legs) do GameTooltip:AddDoubleLine(l[1], l[2] .. " min", 1, 0.82, 0, 1, 0.82, 0) end
+      GameTooltip:AddDoubleLine("In all, about", math.max(1, math.floor(way.eta / 60 + 0.5)) .. " min", 1, 1, 1, 1, 1, 1)
+    end
+    GameTooltip:AddLine("Drag to move. Lock or resize it in /jlg options.", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+  end)
+  arrow:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  -- The way to go is worked out 20 times a second from a quick position (Travel.lua: T.aim); the arrow turns with
+  -- your facing every frame. Text and colour change only when they differ, so an idle arrow costs next to nothing.
+  local calc, aim, yd, near, shown, lastStep = 1, nil, nil, nil, nil, nil
+  local ydWhole, ydText, fallback = nil, "", nil
+  local function setText(fs, text) if fs.cur ~= text then fs.cur = text; fs:SetText(text) end end
+  local function setNear(v)
+    if near == v then return end
+    near = v
+    if v then arrow.tex:SetVertexColor(0.3, 1, 0.3) else arrow.tex:SetVertexColor(1, 0.82, 0.1) end
+  end
+  local function hideTex() if shown ~= false then arrow.tex:Hide(); shown = false end end
+  arrow:SetScript("OnUpdate", function(_, dt)
+    local st = arrow.step
+    calc = calc + dt
+    if calc >= 0.05 or st ~= lastStep then
+      if st ~= lastStep then fallback = nil end
+      calc, lastStep = 0, st
+      if not st then
+        aim = nil; hideTex(); setText(arrow.dist, ""); setText(arrow.label, "")
+        setWhy("no step with a map spot"); return
+      end
+      -- the next leg of the quickest way there: flight path, dock, or the spot itself
+      local Tr = ns.Travel
+      if not (Tr and Tr.aim) then return end
+      local ok, h, yards, msg = pcall(Tr.aim, st)
+      if not ok then
+        ns.fail("arrow", h)
+        h, yards, msg = nil, nil, nil
+      end
+      aim, yd = h, yards
+      if h then
+        -- the distance is written out again only when its whole number changes
+        local whole = yards and math.floor(yards) or nil
+        if whole ~= ydWhole then ydWhole = whole; ydText = whole and (whole .. " yd") or "" end
+        setText(arrow.dist, ydText)
+        setText(arrow.label, msg or "")
+        setNear(yards ~= nil and yards < 12)
+        setWhy(nil)
+      else
+        if not msg and fallback == nil then
+          -- worked out once per step, not 20 times a second
+          local p = N.place(st)
+          fallback = p and p.zone and ("to " .. p.zone) or ""
+        end
+        setText(arrow.dist, "")
+        setText(arrow.label, msg or fallback or "")
+        setWhy(not ok and "error" or msg or "no direction")
+      end
+    end
+    if not aim then hideTex(); return end
+    local Tr = ns.Travel
+    local facing = Tr and Tr.map.facing() or (GetPlayerFacing and GetPlayerFacing())
+    if not facing then hideTex(); return end
+    local angle = aim - facing
+    if shown ~= true then arrow.tex:Show(); shown = true; arrow.angle = nil end
+    if not arrow.angle or math.abs(angle - arrow.angle) > 0.002 then arrow.angle = angle; UI.rotate(arrow.tex, angle) end
+  end)
+end
+function Arrow.apply()
+  if not arrow then buildArrow() end
+  local s = S()
+  arrow:SetScale(s.arrowScale or 1)
+  arrow:EnableMouse(not s.arrowLocked)
+  if s.arrow == false then arrow:Hide() else arrow:Show() end
+end
+-- /jlg arrow: show it, and say where it points or why it can't
+function Arrow.status()
+  if not arrow then return "the arrow isn't built yet" end
+  if ns.db.settings.arrow == false then return "the arrow is turned off" end
+  local st = arrow.step
+  if not st then return "nothing to point at: the current steps have no map spot" end
+  local p = N.place(st)
+  local where = (p.npc and (p.npc .. ", ") or "") .. tostring(p.zone or "?") .. (p.x and string.format(" (%.1f, %.1f)", p.x, p.y) or "")
+  local here = ns.Travel and ns.Travel.map.read()
+  local loc = here and string.format("you: %s (%.1f, %.1f)%s", tostring(here.zone), here.x or 0, here.y or 0, here.cx and "" or ", zone not placed on its continent yet") or "you: no map position (in an instance or a city the map can't show?)"
+  if Arrow.why then return "can't point at " .. where .. ": " .. Arrow.why .. ". " .. loc end
+  return "pointing at " .. where .. ". " .. loc
+end
+function Arrow.reset()
+  if not arrow then buildArrow() end
+  if ns.char then ns.char.ui.arrowPos = nil end
+  arrow:ClearAllPoints(); arrow:SetPoint(unpack(DEFAULT_POS))
+end
+function Arrow.refresh()
+  if not arrow then return end
+  local cur = N.latest()
+  arrow.step = cur and cur.step
+  if arrow.step and not N.place(arrow.step).x then
+    -- no spot for this step: point at the next step that has one
+    for _, s2 in ipairs(cur.upcoming or {}) do if N.place(s2).x then arrow.step = s2; break end end
+  end
+end
+
+-- ====================================================================== data codes (export and import)
+-- /jlg export shows this copy's record as a code to copy; /jlg import reads a code someone gave you.
+local DC = {}
+ns.DataCode = DC
+local dc
+local function buildDataCode()
+  dc = CreateFrame("Frame", "JLGDataCode", UIParent, BD)
+  dc:SetSize(470, 220)
+  UI.backdrop(dc)
+  UI.movable(dc, "dataCodePos")
+  UI.loadPos(dc, "dataCodePos", { "CENTER", UIParent, "CENTER", 0, 140 })
+  dc:SetFrameStrata("DIALOG")
+  dc:SetClampedToScreen(true)
+  if UISpecialFrames then table.insert(UISpecialFrames, "JLGDataCode") end
+  local close = CreateFrame("Button", nil, dc, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -2, -2)
+  dc.title = UI.text(dc, "big")
+  dc.title:SetPoint("TOPLEFT", 14, -12)
+  dc.note = UI.text(dc)
+  dc.note:SetPoint("TOPLEFT", 14, -38); dc.note:SetWidth(440)
+  if dc.note.SetJustifyH then dc.note:SetJustifyH("LEFT") end
+  local box = CreateFrame("EditBox", "JLGDataCodeBox", dc, "InputBoxTemplate")
+  box:SetSize(430, 24)
+  box:SetPoint("BOTTOMLEFT", 22, 44)
+  box:SetAutoFocus(false)
+  dc.box = box
+  dc.status = UI.text(dc)
+  dc.status:SetPoint("BOTTOMLEFT", 14, 14); dc.status:SetWidth(440)
+  if dc.status.SetJustifyH then dc.status:SetJustifyH("LEFT") end
+  box:SetScript("OnEscapePressed", function(self) self:ClearFocus(); dc:Hide() end)
+  box:SetScript("OnEditFocusGained", function(self) if dc.mode == "export" then self:HighlightText() end end)
+  -- export: the box only ever holds the code (typing over it puts it back, still selected)
+  box:SetScript("OnTextChanged", function(self, user)
+    if user and dc.mode == "export" and dc.code then self:SetText(dc.code); self:HighlightText() end
+  end)
+  -- a long record comes as several codes: this steps through them
+  dc.next = UI.button(dc, "Next part", 90, function() DC.part((dc.at or 1) % #(dc.codes or { 1 }) + 1) end)
+  dc.next:SetPoint("BOTTOMRIGHT", -14, 12)
+  dc.next:Hide()
+  -- import: a paste arrives one character at a time. The box itself takes none of it (a long text would freeze
+  -- it); the characters are gathered here and read on the next frame, when the paste has all arrived.
+  local got, n, pasting = {}, 0, false
+  local function pasted()
+    dc:SetScript("OnUpdate", nil)
+    pasting = false
+    local text = table.concat(got, "", 1, n)
+    got, n = {}, 0
+    DC.read(text)
+  end
+  box:SetScript("OnChar", function(self, ch)
+    if dc.mode ~= "import" then return end
+    if not pasting then
+      pasting, got, n = true, {}, 0
+      dc:SetScript("OnUpdate", pasted)
+    end
+    n = n + 1
+    got[n] = ch
+  end)
+  dc:Hide()
+end
+-- import: read a code into this copy (the window's paste box ends up here)
+function DC.read(text)
+  if not ns.Share then return end
+  local function say(msg) if dc and dc.status then dc.status:SetText(msg) end end
+  local ok, why = ns.Share.importCode(text, function(res, err)
+    if not res then say(C.GREY .. "Not read: " .. tostring(err) .. ".|r"); return end
+    say(string.format("Read %d records from another copy of the guide: %s%d were new to you|r%s%s.", res.lines, C.GOLD, res.merged,
+      res.rejected > 0 and string.format(" (%d could not be used)", res.rejected) or "",
+      (res.damaged or 0) > 0 and string.format("; %d more code%s damaged", res.damaged, res.damaged == 1 and " was" or "s were") or ""))
+    ns.print(string.format("data code read: %d records, %d new.", res.lines, res.merged))
+  end)
+  if ok then say("Reading the code...") else say(C.GREY .. "Not read: " .. tostring(why) .. ".|r") end
+  return ok, why
+end
+-- export: put one of the codes in the box, selected
+function DC.part(i)
+  if not dc or not dc.codes or not dc.codes[i] then return end
+  dc.at, dc.code = i, dc.codes[i]
+  local box, n, info = dc.box, #dc.codes, dc.info or {}
+  box:SetText(dc.code)
+  box:SetFocus()
+  box:HighlightText()
+  if box.SetCursorPosition then box:SetCursorPosition(0) end
+  if n > 1 then
+    dc.status:SetText(string.format("%sPart %d of %d|r (%d quests, %d records in all). Selected: press Ctrl+C, paste it, then Next part.",
+      C.GOLD, i, n, info.quests or 0, info.lines or 0))
+    dc.next:Show()
+  else
+    dc.status:SetText(string.format("%d quests, %d records, %d characters. Selected: press Ctrl+C.", info.quests or 0, info.lines or 0, #dc.code))
+    dc.next:Hide()
+  end
+end
+function DC.show(mode)
+  if not ns.Share then return end
+  if not dc then buildDataCode() end
+  dc.mode, dc.code, dc.codes, dc.at = mode, nil, nil, nil
+  dc.next:Hide()
+  local box = dc.box
+  if box.SetMaxBytes then box:SetMaxBytes(mode == "import" and 1 or 0) end
+  if box.SetMaxLetters then box:SetMaxLetters(0) end
+  box:SetText("")
+  dc.status:SetText("")
+  dc:Show()
+  if mode == "import" then
+    dc.title:SetText(C.BLUE .. "Read a data code|r")
+    dc.note:SetText("Click the box and press Ctrl+V to paste a code another player made with /jlg export. Their quest givers, "
+      .. "turn-ins, objective spots, flight paths and dungeon drops are added to what your copy knows.")
+    box:SetFocus()
+    return
+  end
+  dc.title:SetText(C.BLUE .. "Your data as a code|r")
+  dc.note:SetText("Everything your copy of the guide has recorded: quest givers, turn-ins, levels, objective spots, flight paths, "
+    .. "docks and dungeon drops, yours and what other copies passed on. No character names, chat or gear.\n"
+    .. "Press Ctrl+C to copy it, then paste it to the guide's author" .. (ns.CONTRIBUTE_AT and (" at " .. C.GOLD .. ns.CONTRIBUTE_AT .. "|r") or "")
+    .. ", or to a friend (they read it with /jlg import). Or let the guide's uploader send it: a download of its own for Windows, " .. ns.UPLOADER_AT .. ".")
+  dc.status:SetText("Making the code...")
+  ns.Share.exportCode(function(codes, info)
+    if not dc or dc.mode ~= "export" then return end
+    dc.codes, dc.info = codes, info
+    DC.part(1)
+  end)
+end
+
+-- ====================================================================== Options window
+local Opt = {}
+ns.Options = Opt
+local opt
+local function buildOptions(parent)
+  local f = parent or CreateFrame("Frame", "JLGOptions", UIParent, BD)
+  if not parent then
+    f:SetSize(460, 600)
+    UI.backdrop(f)
+    UI.movable(f, "optionsPos")
+    UI.loadPos(f, "optionsPos", { "CENTER", UIParent, "CENTER", 0, 0 })
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+    if UISpecialFrames then table.insert(UISpecialFrames, "JLGOptions") end
+  end
+  local title = UI.text(f, "big")
+  title:SetPoint("TOPLEFT", 16, -12)
+  title:SetText(C.BLUE .. "Jartin's Leveling Guide|r  options")
+  -- the settings scroll: there are more of them than a small screen is high
+  local sf = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  sf:SetPoint("TOPLEFT", 0, -34); sf:SetPoint("BOTTOMRIGHT", -28, 10)
+  local body = CreateFrame("Frame", nil, sf)
+  body:SetSize(424, 10)
+  sf:SetScrollChild(body)
+  local y = -2
+  local refreshers = {}
+  local function header(label)
+    local h = UI.text(body, "big"); h:SetPoint("TOPLEFT", 16, y - 4); h:SetText(C.GOLD .. label .. "|r")
+    y = y - 22
+  end
+  local function check(label, get, put, tip)
+    local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+    cb:SetSize(24, 24)
+    cb:SetPoint("TOPLEFT", 14, y)
+    local fs = UI.text(body); fs:SetPoint("LEFT", cb, "RIGHT", 2, 0); fs:SetWidth(380); fs:SetText(label)
+    cb:SetScript("OnClick", function(self) put(self:GetChecked() and true or false); Opt.apply() end)
+    if tip then
+      cb:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(label); GameTooltip:AddLine(tip, 1, 1, 1, true); GameTooltip:Show()
+      end)
+      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
+    refreshers[#refreshers + 1] = function() cb:SetChecked(get() and true or false) end
+    y = y - 24
+  end
+  local function cycle(labelFn, btnText, onClick)
+    local fs = UI.text(body); fs:SetPoint("TOPLEFT", 18, y - 5); fs:SetWidth(280)
+    local b = UI.button(body, btnText, 110, function() onClick(); Opt.apply() end)
+    b:SetPoint("TOPLEFT", 310, y)
+    refreshers[#refreshers + 1] = function() fs:SetText(labelFn()) end
+    y = y - 26
+  end
+  -- a line with two buttons: less and more
+  local function pair(labelFn, lessText, less, moreText, more)
+    local fs = UI.text(body); fs:SetPoint("TOPLEFT", 18, y - 5); fs:SetWidth(226)
+    local a = UI.button(body, lessText, 82, function() less(); Opt.apply() end)
+    a:SetPoint("TOPLEFT", 250, y)
+    local b = UI.button(body, moreText, 82, function() more(); Opt.apply() end)
+    b:SetPoint("TOPLEFT", 338, y)
+    refreshers[#refreshers + 1] = function() fs:SetText(labelFn()) end
+    y = y - 26
+  end
+
+  header("Guide")
+  check("Show the tracker", function() return not ns.char.ui.trackerHidden end, function(v) ns.char.ui.trackerHidden = not v end,
+    "The guide's window: what to do now, what comes next, the chapter you are in. Drag it anywhere, drag one of its bottom corners to resize it, right-click it for its menu.")
+  pair(function()
+    local n = UI.textSize()
+    return "Tracker text size: " .. C.GOLD .. n .. "|r" .. (n == UI.TEXT_STD and (C.GREY .. "  (standard)|r") or "")
+  end, "Smaller", function() UI.stepTextSize(-1) end, "Larger", function() UI.stepTextSize(1) end)
+  cycle(function()
+    local w, h = UI.trackerSize()
+    return "Tracker window: " .. C.GOLD .. w .. " x " .. h .. "|r" .. C.GREY .. "  (drag a bottom corner)|r"
+  end, "Standard size", function() UI.setTrackerSize(nil, nil, "options") end)
+  check("Show the floating arrow", function() return S().arrow ~= false end, function(v) S().arrow = v end, "A small arrow pointing to your next objective. Drag it anywhere.")
+  check("Lock the arrow in place", function() return S().arrowLocked end, function(v) S().arrowLocked = v end)
+  cycle(function() return "Arrow size: " .. C.GOLD .. string.format("%d%%", (S().arrowScale or 1) * 100) .. "|r" end, "Change size", function()
+    local steps = { 0.7, 0.85, 1, 1.2, 1.5 }
+    local cur, nextV = S().arrowScale or 1, 0.7
+    for i, v in ipairs(steps) do if math.abs(v - cur) < 0.01 then nextV = steps[i % #steps + 1] end end
+    S().arrowScale = nextV
+  end)
+  check("Keep quests green or yellow (skip grey, hold orange and red; dungeon quests excepted)", function() return S().levelFilter ~= false end, function(v) S().levelFilter = v end)
+  check("Include story extras (lore quests that give little XP)", function() return S().storyExtras ~= false end, function(v) S().storyExtras = v end)
+  check("Dungeon quests on a line of their own (the tracker's gold Dungeon line)", function() return S().dungeonLine ~= false end, function(v) S().dungeonLine = v; ns.fire("CE_NAV") end)
+  check("A dungeon quest right beside your way takes the main line for a moment", function() return S().dungeonBeside ~= false end, function(v) S().dungeonBeside = v; ns.fire("CE_NAV") end)
+  cycle(function()
+    local cur = N.current()
+    return "Story route: " .. C.GOLD .. (ns.char.ui.route or ("Auto: " .. (cur and cur.route.title or "none"))) .. "|r"
+  end, "Change route", function()
+    local id = ns.identity()
+    local list = { "Auto" }
+    for _, r in ipairs(ns.Routes) do
+      if N.routeFits(r, id) then list[#list + 1] = r.id end
+    end
+    local curName = ns.char.ui.route or "Auto"
+    local idx = 1
+    for i, n in ipairs(list) do if n == curName then idx = i end end
+    local nextName = list[idx % #list + 1]
+    ns.char.ui.route = nextName ~= "Auto" and nextName or nil
+  end)
+
+  header("Quests")
+  check("Auto accept quests", function() return S().autoAccept end, function(v) S().autoAccept = v end, "Accepts quests as soon as a quest giver offers them. Hold Shift while talking to skip it.")
+  check("Auto turn in quests", function() return S().autoTurnIn end, function(v) S().autoTurnIn = v end, "Hands in finished quests when you talk to the NPC. Hold Shift to skip it. With several rewards it waits for you unless the option below is on.")
+  check("Only automate quests in the story guide", function() return S().autoGuideOnly ~= false end, function(v) S().autoGuideOnly = v end, "When on, auto accept and auto turn in only act on quests the guide includes.")
+  check("Auto pick the best quest reward", function() return S().autoReward end, function(v) S().autoReward = v end, "Picks the reward that's the biggest upgrade for your spec (the simulator for Enhancement Shaman, stat weights for others), or the one that sells for most if nothing is an upgrade, and takes it.")
+  check("Point out the best reward", function() return S().highlightReward ~= false end, function(v) S().highlightReward = v end, "Marks the best reward and names it in chat, without choosing for you.")
+
+  header("Finding things")
+  check("Mark the step's NPC and enemies when they come near", function() return S().marks ~= false end, function(v) S().marks = v end,
+    "Draws a star over the NPC to talk to, and a skull, cross, square and so on over the enemies the step asks for. Only you see them. They sit on the game's name plates, so turn those on (the V key for enemies). A unit that carries a raid mark keeps that instead.")
+  cycle(function()
+    local key = ns.Assist and ns.Assist.key()
+    return "Targeting key: " .. C.GOLD .. (key or "not set") .. "|r"
+  end, "How to set it", function() if ns.Assist then ns.Assist.keyHelp() end end)
+  check("Focus the guide's quest in the game's quest tracker", function() return S().questFocus ~= false end, function(v) S().questFocus = v end,
+    "When the quest of the guide's step is in the game's quest tracker, it becomes the focused one there. The guide's own window always lists the quest's objectives.")
+  check("Also add the guide's quest to the game's quest tracker", function() return S().questWatch == true end, function(v) S().questWatch = v end,
+    "The game tracks most quests by itself when you accept them. With this on, the guide adds its quest when it isn't tracked and takes it off again when it moves on. On this client a quest added by an addon can make the game's tracker stop updating in a fight until you /reload, so it is off unless you turn it on.")
+
+  header("Sharing")
+  check("Share quest data with other players running the guide", function() return S().share == true end,
+    function(v) if ns.Share then ns.Share.set(v) else S().share, S().shareAsked = v, true end end,
+    "Swaps the quest data the guide collects (quest givers, turn-ins, levels, objective spots, flight masters) with group and guild members who also run the guide. No character names, chat, gear or location history are shared.")
+  check("Also swap with guide users I target or mouse over", function() return S().share == true and S().shareNearby ~= false end,
+    function(v) S().shareNearby = v end,
+    "Players following the same guide stand at the same quest givers. With sharing on, the guide sends one tiny hidden message to a player of your faction you target or mouse over; a copy of the guide answers and the two swap data. Anyone without the guide sees and hears nothing.")
+  check("Keep my data ready for the uploader", function() return S().uploadCode ~= false end,
+    function(v) S().uploadCode = v; if not v and ns.db then ns.db.uploadCode = nil end end,
+    "When the game saves (logout or /reload) the guide writes the code that Export shows into its saved file. The guide's uploader, a download of its own for Windows (" .. ns.UPLOADER_AT .. "), sends that code to the guide's author. Nothing leaves your PC unless you run it.")
+  cycle(function() return "Your data as a code, for the guide's author or a friend" end, "Export", function() DC.show("export") end)
+  cycle(function() return "Read a code another player gave you" end, "Import", function() DC.show("import") end)
+
+  header("Talents")
+  cycle(function()
+    local p = ns.Talents and ns.Talents.plan()
+    local n = p and #p.order or 0
+    if n == 0 then return "Talent plan: " .. C.GREY .. "none yet|r" end
+    return "Talent plan: " .. C.GOLD .. (ns.Talents.spec() or "?") .. "|r, " .. n .. " points" .. (p.useForGear and "" or C.GREY .. " (not used for gear)|r")
+  end, "Plan talents", function() if ns.Talents then ns.Talents.toggle(true) end end)
+
+  header("Gear advice")
+  check("Show upgrade lines on item tooltips", function() return S().tooltips ~= false end, function(v) S().tooltips = v end)
+  check("Tell me in chat when a bag item is an upgrade", function() return S().toasts ~= false end, function(v) S().toasts = v end)
+  cycle(function() return "Spec for gear advice: " .. C.GOLD .. (ns.char.ui.spec or ("Auto: " .. (ns.state.specName or "?"))) .. "|r" end, "Change spec", function()
+    local id = ns.identity()
+    local c = ns.Specs.CLASSES[id.class]; if not c then return end
+    local list = {}
+    for name in pairs(c.specs) do list[#list + 1] = name end
+    table.sort(list)
+    table.insert(list, 1, "Auto")
+    local curName = ns.char.ui.spec or "Auto"
+    local idx = 1
+    for i, n in ipairs(list) do if n == curName then idx = i end end
+    local nextName = list[idx % #list + 1]
+    ns.char.ui.spec = nextName ~= "Auto" and nextName or nil
+    ns.Engine.request("spec", 0.1)
+  end)
+
+  header("Interface")
+  check("Show the minimap button", function() return S().minimap ~= false end, function(v) S().minimap = v end)
+
+  header("About")
+  local about = UI.text(body); about:SetPoint("TOPLEFT", 18, y - 4); about:SetWidth(390)
+  about:SetText("Jartin's Leveling Guide " .. tostring(ns.VERSION) .. " is free software under the " .. ns.LICENSE
+    .. ": use it, share it and change it. LICENSE.txt and NOTICE.txt in the addon's folder have the terms and name every source.\n"
+    .. C.GOLD .. ns.CREDIT .. "|r")
+  f.about = about
+  local aboutHeight = about.GetStringHeight and about:GetStringHeight() or 0
+  y = y - (((aboutHeight and aboutHeight > 12) and aboutHeight or 44) + 10)
+
+  body:SetHeight(12 - y)
+  f.refresh = function() for _, r in ipairs(refreshers) do r() end end
+  f:SetScript("OnShow", f.refresh)
+  return f
+end
+
+function Opt.apply()
+  Arrow.apply()
+  if ns.Assist then ns.Assist.sig, ns.Assist.tracking = nil, nil end -- a changed setting takes effect now
+  if ns.Minimap then ns.Minimap.apply() end
+  ns.UI.refresh()
+  Arrow.refresh()
+  if opt and opt:IsShown() and opt.refresh then opt.refresh() end
+end
+function Opt.toggle()
+  if not opt then opt = buildOptions(); opt:Hide() end
+  if opt:IsShown() then opt:Hide() else opt:Show() end
+end
+
+-- also list the options in the game's own AddOns settings, where the client supports it
+local function registerBlizzardPanel()
+  local holder = CreateFrame("Frame")
+  holder.name = "Jartin's Leveling Guide"
+  local built
+  holder:SetScript("OnShow", function(self)
+    if not built then built = buildOptions(self) end
+    built.refresh()
+  end)
+  if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+    local cat = Settings.RegisterCanvasLayoutCategory(holder, holder.name)
+    Settings.RegisterAddOnCategory(cat)
+  elseif InterfaceOptions_AddCategory then
+    InterfaceOptions_AddCategory(holder)
+  end
+end
+
+-- ====================================================================== minimap button
+local MM = {}
+ns.Minimap = MM
+local mm
+local function placeMM()
+  local angle = math.rad(S().minimapAngle or 210)
+  local r = (Minimap and Minimap.GetWidth and Minimap:GetWidth() or 140) / 2 + 6
+  mm:ClearAllPoints()
+  mm:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * r, math.sin(angle) * r)
+end
+local function buildMM()
+  if not Minimap then return end
+  mm = CreateFrame("Button", "JLGMinimapButton", Minimap)
+  mm:SetSize(31, 31)
+  mm:SetFrameStrata("MEDIUM")
+  mm:SetFrameLevel(8)
+  mm:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  mm:RegisterForDrag("LeftButton")
+  local icon = mm:CreateTexture(nil, "BACKGROUND")
+  icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+  icon:SetSize(20, 20)
+  icon:SetPoint("CENTER", 0, 1)
+  local border = mm:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  border:SetSize(53, 53)
+  border:SetPoint("TOPLEFT")
+  mm:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  mm:SetScript("OnClick", function(_, btn)
+    if btn == "RightButton" then Opt.toggle()
+    elseif IsShiftKeyDown and IsShiftKeyDown() then ns.UI.togglePanel()
+    else ns.UI.toggleTracker() end
+  end)
+  mm:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local cx, cy = GetCursorPosition()
+      local scale = Minimap:GetEffectiveScale()
+      cx, cy = cx / scale, cy / scale
+      S().minimapAngle = math.deg(math.atan2(cy - my, cx - mx))
+      placeMM()
+    end)
+  end)
+  mm:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  mm:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Jartin's Leveling Guide")
+    GameTooltip:AddLine("Left-click: the tracker", 1, 1, 1)
+    GameTooltip:AddLine("Shift-click: guide panel", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: options", 1, 1, 1)
+    GameTooltip:AddLine("Drag to move around the minimap.", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  mm:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  placeMM()
+end
+function MM.apply()
+  if not mm then buildMM() end
+  if not mm then return end
+  if S().minimap == false then mm:Hide() else mm:Show(); placeMM() end
+end
+
+-- ====================================================================== wiring
+ns.on("CE_LOADED", function()
+  Arrow.apply()
+  MM.apply()
+  pcall(registerBlizzardPanel)
+  ns.after(2.5, Arrow.refresh)
+end)
+-- the arrow is refreshed with the tracker (UI.refresh), once per burst of changes

@@ -1,0 +1,4 @@
+# The uploader's launchers and script must keep Windows line ends in any checkout:
+# cmd.exe and Windows PowerShell read them, and a release zip may be built anywhere.
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

@@ -1,0 +1,6 @@
+<!-- The key that targets the NPC or enemy of the guide's step (Assist.lua). It is set in the game's Key Bindings,
+     under Jartin's Leveling Guide; the names are in Assist.lua. -->
+<Bindings>
+	<Binding name="CLICK JLGTargetButton:LeftButton" category="BINDING_HEADER_JLG">
+	</Binding>
+</Bindings>
