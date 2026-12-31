@@ -167,7 +167,7 @@ local function measureWeights(ctx)
   local str = raw.str > 0 and raw.str or 0.2
   local w = { sta = 0.2 }
   for k, v in pairs(raw) do w[k] = math.max(0, v / str) end
-  w.nature, w.hitSpellCap = w.sp, spells
+  w.hitSpellCap = spells
   return w, base, raw.str, each
 end
 
@@ -180,7 +180,7 @@ local function itemValue(ctx, item, hand, have)
   local st = item.stats
   local plain = {}
   for k, v in pairs(st) do plain[k] = v end
-  if ctx.useSim then
+  if ctx.spec and ctx.spec.sim then
     plain.sp = (plain.sp or 0) + (st.nature or 0)           -- Enhancement's spells are Nature
   elseif ctx.spec and ctx.spec.role == "caster" then
     -- school damage counts mostly for casters (they lean on one or two schools)
@@ -507,15 +507,21 @@ local function leftOut(ctx, item)
   if x.equip then t[#t + 1] = "Equip effect" end
   return " |cffbbbbbb(without its " .. table.concat(t, " and ") .. ")|r"
 end
+-- Within so many percent two items are about the same: the figure is an estimate and not as exact as that. The tooltip
+-- says so, and calls neither of them better.
+local CLOSE = 0.3
 local function tipText(ctx, item, r)
   if not r then return nil end
-  local color = r.gain > 0.05 and "|cff40ff40" or (r.gain < -0.05 and "|cffff6060" or "|cffbbbbbb")
+  local all = r.kind == "dps" and ctx.dps or ctx.total or 0
+  local close = all > 0 and math.abs(r.pct) < CLOSE
+  local color = close and "|cffbbbbbb" or r.gain > 0.05 and "|cff40ff40" or r.gain < -0.05 and "|cffff6060" or "|cffbbbbbb"
   local text
   if r.kind == "dps" then
     text = string.format("%sJLG: %s%+.1f DPS (%+.1f%%)|r", color, r.rough and "~" or "", r.gain, r.pct)
   else
     text = string.format("%sJLG: %+.1f%% for %s%s|r", color, r.pct, ctx.specName or "your spec", ctx.planned and " (planned)" or "")
   end
+  if close and math.abs(r.gain) > 0.05 then text = text .. "|cffbbbbbb, about the same|r" end
   if r.with then text = text .. "|cffbbbbbb" .. E.withText(r) .. "|r" end
   if item.needsLevel then text = text .. " |cffffd100(at level " .. item.needsLevel .. ")|r" end
   return text .. leftOut(ctx, item)

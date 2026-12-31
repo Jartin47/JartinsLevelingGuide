@@ -1,4 +1,4 @@
--- Automation.lua: optional auto accept, auto turn-in and best-reward picking. All off by default.
+-- Automation.lua: optional auto accept, auto turn-in, best-reward picking and combat logging. All off by default.
 -- Hold Shift while talking to an NPC to skip automation for that conversation.
 local _, ns = ...
 local A = {}
@@ -98,6 +98,7 @@ end)
 function A.bestReward()
   local n = GetNumQuestChoices and GetNumQuestChoices() or 0
   if n <= 1 then return n == 1 and 1 or nil, nil end
+  if ns.Riding and ns.Riding.gives(GetQuestID and ns.plain(GetQuestID())) then return nil, "which mount you ride is yours to say" end
   local ctx = ns.state and ns.state.ctx
   local best, bestGain, bestWhy
   local cash, cashValue = nil, 0
@@ -132,25 +133,50 @@ function A.money(copper)
   return string.format("%dc", c)
 end
 
-local glow
+-- The best reward gets a border (until 2.21.0 a golden glow lay over it: "too strong", the owner). "Make it slightly thicker, and make the
+-- interior color of the border the same blue as the "the drowned city" text" (the owner, 2026-12-28): the line is Media/Border.tga
+-- (tools/make_border.py), its inside in the blue of the tracker's title. It lies around the item, but on the right it ends where the
+-- item's button does, or inside the quest window where that is narrower: what stands out there is cut off.
+local border, around -- (and the button it lies around)
+local THICK = 5 -- how far it stands out
+local function fit()
+  local btn = around
+  if not (btn and border:IsShown()) then return end
+  local function right(f) -- in the button's own measure
+    local r, own, his = f.GetRight and ns.plain(f:GetRight()), btn.GetEffectiveScale and ns.plain(btn:GetEffectiveScale()), f.GetEffectiveScale and ns.plain(f:GetEffectiveScale())
+    return r and own and his and own > 0 and r * his / own or r
+  end
+  local up, mine, cut = btn, right(btn), nil
+  for _ = 1, 8 do
+    up = up.GetParent and up:GetParent()
+    if not up then break end
+    if up.GetObjectType and up:GetObjectType() == "ScrollFrame" then cut = right(up); break end
+  end
+  border:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", mine and cut and math.min(0, cut - mine) or 0, -THICK)
+end
 local function highlight(index)
   local names = { "QuestInfoRewardsFrameQuestInfoItem", "QuestInfoItem", "QuestRewardItem" }
   local btn
   for _, base in ipairs(names) do btn = _G[base .. index]; if btn then break end end
   if not btn then return end
-  if not glow then
-    glow = CreateFrame("Frame", nil, UIParent)
-    glow.tex = glow:CreateTexture(nil, "OVERLAY")
-    glow.tex:SetTexture("Interface\\Buttons\\CheckButtonHilight")
-    glow.tex:SetBlendMode("ADD")
-    glow.tex:SetAllPoints()
+  if not border then
+    border = CreateFrame("Frame", "JLGBestReward", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    if border.SetBackdrop then
+      border:SetBackdrop({ edgeFile = "Interface\\AddOns\\JartinsLevelingGuide\\Media\\Border", edgeSize = 14 })
+      border:SetBackdropBorderColor(ns.UI.rgb(ns.UI.COLORS.BLUE))
+    end
   end
-  glow:SetParent(btn); glow:ClearAllPoints(); glow:SetAllPoints(btn); glow:SetFrameLevel((btn:GetFrameLevel() or 1) + 2); glow:Show()
+  around = btn
+  border:SetParent(btn); border:ClearAllPoints()
+  border:SetPoint("TOPLEFT", btn, "TOPLEFT", -THICK, THICK)
+  border:SetFrameLevel((btn:GetFrameLevel() or 1) + 2); border:Show()
+  fit()
+  ns.after(0.1, fit) -- (once more when the window has its size)
 end
 
 ns.on("QUEST_COMPLETE", function()
   local s = S()
-  if glow then glow:Hide() end
+  if border then border:Hide() end
   local n = GetNumQuestChoices and GetNumQuestChoices() or 0
   local title = GetTitleText and GetTitleText()
   if n > 1 then
@@ -168,3 +194,44 @@ ns.on("QUEST_COMPLETE", function()
     ns.after(0.2, function() if GetQuestReward then GetQuestReward(n == 1 and 1 or nil) end end)
   end
 end)
+
+-- ---------- the combat log ----------
+-- Turns the game's own combat log on as you log in (the owner, 2026-12-30: "add an option to automatically enable combatlogging"): the client
+-- forgets it with every login. It allows five calls in ten seconds, those of all addons together, and answers nil beyond that: then it is
+-- asked again a little later. The guide turns it off only when you take the option back, and only if it was the guide that turned it on.
+local TRIES, SOON, LATER = 5, 3, 12
+local mine, asking
+local function logging(new) -- true, false, or nil: no answer now
+  if not LoggingCombat then return nil end
+  local ok, on
+  if new == nil then ok, on = pcall(LoggingCombat) else ok, on = pcall(LoggingCombat, new) end
+  if not ok then return nil end
+  return ns.plain(on)
+end
+local function turnOn(try)
+  asking = nil
+  if not S().combatLog then return end
+  local on = logging()
+  if on == false then on = logging(true); if on then mine = true; ns.print("combat logging is on (Options, Quests). The game writes it to its Logs folder.") end end
+  if not on and try < TRIES and LoggingCombat then
+    asking = true
+    ns.after(LATER, function() turnOn(try + 1) end)
+  end
+end
+local function soon(secs)
+  if asking or not S().combatLog then return end
+  asking = true
+  ns.after(secs, function() turnOn(1) end)
+end
+function A.combatLog(on) -- the option
+  S().combatLog = on and true or false
+  if on then
+    if not LoggingCombat then ns.print("this client doesn't let an addon turn combat logging on. Type /combatlog.") return end
+    soon(0)
+  elseif mine then
+    mine = nil
+    logging(false)
+    ns.print("combat logging is off.")
+  end
+end
+ns.on("PLAYER_ENTERING_WORLD", function() soon(SOON) end) -- (a dungeon's door too: another addon may have ended it there)

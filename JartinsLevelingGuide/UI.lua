@@ -7,16 +7,20 @@ local N, E = ns.Nav, ns.Engine
 local BD = BackdropTemplateMixin and "BackdropTemplate" or nil
 
 local GOLD, GREY, BLUE, GREEN, WHITE = "|cffffd100", "|cff9d9d9d", "|cff4cc3ff", "|cff40ff40", "|cffffffff"
-local VERB = { accept = "Accept", ["do"] = "Complete", turnin = "Turn in", go = "Go to", note = "" }
+local VERB = { accept = "Accept", ["do"] = "Complete", turnin = "Turn in", go = "Go to", buy = "Buy from", note = "" }
 
+-- The guide's windows have one outline, light blue.
+UI.OUTLINE = { 0.3, 0.45, 0.65, 0.9 }
 local function backdrop(f)
   if f.SetBackdrop then
     f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
       tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
     f:SetBackdropColor(0.04, 0.07, 0.12, 0.88)
-    f:SetBackdropBorderColor(0.3, 0.45, 0.65, 0.9)
+    f:SetBackdropBorderColor(unpack(UI.OUTLINE))
   end
 end
+-- one of the colours above as the game's numbers: red, green, blue
+function UI.rgb(code) return tonumber(code:sub(5, 6), 16) / 255, tonumber(code:sub(7, 8), 16) / 255, tonumber(code:sub(9, 10), 16) / 255 end
 -- The size of the tracker's letters, and of its menu's: the height of the small text, 10 as the game has it;
 -- headings are two points more. One setting for the account (settings.textSize; nil is the game's own size).
 -- text() notes which of the game's fonts a string was made from, and fit() gives it that font at the height
@@ -98,13 +102,26 @@ function UI.rotate(tex, angle)
 end
 UI.COLORS = { GOLD = GOLD, GREY = GREY, BLUE = BLUE, GREEN = GREEN, WHITE = WHITE }
 
+-- the objective in a few words (under the arrow, in the guide's questions)
+local DO = { accept = "Pick up ", turnin = "Turn in ", ["do"] = "Work on " }
+function UI.goal(st)
+  if not st then return "" end
+  if st.q and DO[st.a] then return DO[st.a] .. st.q end
+  if st.goods then return ns.Supply.goal(st) end
+  if st.path then return "Learn the flight path" elseif st.home then return "Set your hearthstone at " .. st.home end
+  local t = tostring(st.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("[%.:;\n].*", "")
+  if #t > 60 then t = t:sub(1, 57):gsub("%s+%S*$", "") .. "..." end
+  local p = N.place(st)
+  if t == "" then t = p.npc and ("Talk to " .. p.npc) or p.zone and ("Go to " .. p.zone) or "" end
+  return t
+end
 function UI.stepText(st)
   if not st then return "" end
   local parts = {}
   if st.qlevel and st.q then
     parts[#parts + 1] = (N.COLOR[st.diff] or GREY) .. "[" .. (st.qlevelSure and "" or "~") .. st.qlevel .. "]|r"
   end
-  local verb = VERB[st.a] or ""
+  local verb = st.box and "" or VERB[st.a] or ""
   if st.q then parts[#parts + 1] = (verb ~= "" and (verb .. " ") or "") .. GOLD .. st.q .. "|r"
   elseif verb ~= "" then parts[#parts + 1] = verb end
   local p = N.place(st)
@@ -112,7 +129,7 @@ function UI.stepText(st)
     local prep = (st.a == "accept" and "from ") or (st.a == "turnin" and "to ") or ""
     parts[#parts + 1] = prep .. WHITE .. p.npc .. "|r"
   end
-  if p.zone and p.x then parts[#parts + 1] = GREY .. string.format("%s (%.0f, %.0f)", p.zone, p.x, p.y) .. "|r"
+  if p.zone and p.x and st.box ~= true then parts[#parts + 1] = GREY .. string.format("%s (%.0f, %.0f)", p.zone, p.x, p.y) .. "|r"
   elseif p.zone then parts[#parts + 1] = GREY .. p.zone .. "|r" end
   local line = table.concat(parts, " ")
   local drop = ns.Drops and ns.Drops.line(st)
@@ -120,8 +137,13 @@ function UI.stepText(st)
   if st.text then line = (line ~= "" and (line .. "\n") or "") .. st.text end
   local door = ns.Travel and ns.Travel.doorTo and ns.Travel.doorTo(p)
   if door then
-    line = line .. "\n" .. (p.npc and (p.npc .. " is") or "It is") .. " in " .. door.name .. ": the way in is at " ..
+    line = line .. "\n" .. (p.npc and (p.npc .. " is") or "It is") .. " in " .. door.name .. ": the way in is " .. (door.by and door.by .. " " or "") .. "at " ..
       string.format("%.1f, %.1f", door.x, door.y):gsub("%.0", "") .. "."
+    local how = door.links and ns.Caves.how(p)
+    if how then line = line .. " " .. how end
+  elseif type(p.under) == "string" then
+    local ways = ns.Caves.ways(p)
+    line = line .. "\n" .. (p.npc and (p.npc .. " is") or "It is") .. " in " .. p.under .. (ways and ": " .. ways or "") .. "."
   end
   if st.opt then line = line .. GREY .. "  (story extra)|r" end
   if (st.diff == "orange" or st.diff == "red") and N.isDungeonQuest(st) then line = line .. GREY .. "  (dungeon quest)|r" end
@@ -129,6 +151,16 @@ function UI.stepText(st)
   return line
 end
 
+-- the grey mark of a step that waits for your level: for its quest's colour, or for the way there (N.wall)
+function UI.laterText(st)
+  if not (st.wall and st.holdAt) then return "(later)" end
+  return "(from level " .. st.holdAt .. (st.wall == (st.zone or st.arc.zone) and "" or ": the way leads through " .. st.wall) .. ")"
+end
+-- the same for a step that waits for something else: its dungeon (st.indoors, Nav.lua), a drop, another quest, the quest itself
+function UI.waitText(st)
+  local q = st.after or st.with
+  return st.indoors and "(inside " .. st.indoors .. ")" or st.nowhere and "(when you have it)" or st.fromDrop and "(from a drop)" or q and "(after " .. q .. ")" or "(not in your log)"
+end
 local function commas(n)
   local s2 = tostring(math.floor(n or 0))
   local k
@@ -172,7 +204,7 @@ UI.dungeonLine = dungeonLine
 -- A small menu of the guide's own: rows that act, rows with a tick, rows that open another menu. (The game's
 -- menu systems differ between clients, and both run the game's own code as the addon's.) An item:
 --   { text, right = "grey text at the right", checked, disabled, info = true (a line to read), title = true,
---     sep = true, func, sub = items, or a function that returns them }
+--     sep = true, func, sub = items, or a function that returns them, stay = true (the menu stays open: a tick to set) }
 -- A list longer than the screen is shown a page at a time: the wheel moves it, or its first and last row do.
 local menus, catcher = {}, nil
 -- a row is as high as its letters need: 18 at the game's own size
@@ -217,6 +249,12 @@ local function menuRow(m, i)
     if not it or it.disabled or it.info or it.title or it.sep then return end
     if it.turn then UI.turnMenu(self.level, it.turn); return end
     if it.sub then showMenu(self.level + 1, subItems(it), self); return end
+    if it.stay then
+      local m = menus[self.level]
+      it.func()
+      showMenu(self.level, m.items, m.anchorRow, m.off)
+      return
+    end
     closeMenus(1)
     if it.func then
       local ok, err = pcall(it.func)
@@ -390,6 +428,23 @@ function UI.trackerMenu()
   add({ text = "Mark this step done", disabled = not st, func = function() N.markDone(st) end })
   add({ text = "Skip this step", disabled = not st, func = function() N.skip(st) end })
   add({ text = "Undo the last mark", func = function() N.undo() end })
+  if cur and cur.other then add({ text = "Go on with the other storyline", right = cur.other.arc.title, func = function() N.answer("yes") end }) end
+  if cur and (cur.leavingWork or cur.leavingOffer) then add({ text = "Leave this for later", right = UI.goal(cur.leaving), func = function() N.leave() end }) end
+  if cur and cur.leavingOn then add({ text = "Go on with the story now", right = cur.leaving.arc.title, func = function() N.leave() end }) end
+  local old = ns.Tidy and ns.Tidy.list(cur) or {}
+  if old[1] then
+    local n = ns.Tidy.ticked(old)
+    add({ text = "Clean up the quest log", right = n > 0 and (n .. (n == 1 and " quest" or " quests") .. " to let go") or (#old .. " to look at"), sub = function() return ns.Tidy.items(old) end })
+  end
+  local skills = ns.Training and not (cur and cur.training) and ns.Training.count() or 0
+  if skills > 0 then add({ text = "Go to your trainer", right = skills .. (skills == 1 and " new skill" or " new skills"), func = function() ns.Training.go() end }) end
+  -- the safe way or the quick one, where the two differ (Roads.lua)
+  local ok, way = pcall(function() return st and ns.Travel and ns.Travel.route(st, ns.Travel.map.quick()) end)
+  way = ok and way and (way.road or way) or nil
+  if way and (way.saves or way.spares) then
+    add({ text = way.saves and "Take the safe way" or "Take the quick, dangerous way", right = ns.Roads.minutes(way.saves or way.spares) .. (way.saves and " min longer" or " min quicker"),
+      func = function() ns.Roads.takeSafe(way.to, way.saves ~= nil); ns.fire("CE_NAV") end })
+  end
   add({ text = "Set a map waypoint", disabled = not st, func = function()
     if not N.setWaypoint(st) then ns.print("No coordinates for this step, or no map waypoint support (TomTom helps).") end
   end })
@@ -405,7 +460,8 @@ function UI.trackerMenu()
   end })
   -- A chain's row: how it stands, and what you can do with it. Following one puts it on the main line at once,
   -- whatever its level.
-  local function chainItem(c, name, what)
+  -- (what: the words for a dungeon's or a key's quests; skip: how those are skipped and brought back)
+  local function chainItem(c, name, what, skip)
     local state = (c.focused and "following") or (c.left == 0 and ((c.grey > 0 and "below your level") or (c.skipped and "skipped") or "done"))
       or (c.next and (c.left .. " steps")) or (c.drop and "from a drop") or (c.at and ("from level " .. c.at)) or (c.left .. " steps")
     local sub = {}
@@ -413,10 +469,11 @@ function UI.trackerMenu()
     elseif c.drop then sub[#sub + 1] = { text = "It starts from something you loot", info = true }
     elseif c.left > 0 and c.at then sub[#sub + 1] = { text = "The guide would start it at level " .. c.at, info = true } end
     if c.left > 0 or c.grey > 0 or c.skipped then
-      sub[#sub + 1] = { text = what and "Follow this dungeon now" or "Follow this chain now", checked = c.focused, func = function() N.focusArc((not c.focused) and c.arc or nil) end }
+      sub[#sub + 1] = { text = what or "Follow this chain now", checked = c.focused, func = function() N.focusArc((not c.focused) and c.arc or nil) end }
     end
-    if c.left > 0 then sub[#sub + 1] = { text = what and "Skip its quests" or "Skip this chain", func = function() N.skipArc(c.arc) end } end
-    if c.skipped then sub[#sub + 1] = { text = what and "Bring its quests back" or "Bring this chain back", func = function() N.unskipArc(c.arc) end } end
+    skip = skip or function(on) if on then N.skipArc(c.arc) else N.unskipArc(c.arc) end end
+    if c.left > 0 then sub[#sub + 1] = { text = what and "Skip its quests" or "Skip this chain", func = function() skip(true) end } end
+    if c.skipped then sub[#sub + 1] = { text = what and "Bring its quests back" or "Bring this chain back", func = function() skip(false) end } end
     return { text = name or c.title, right = state, checked = c.focused, chain = c, sub = #sub > 0 and sub or nil, disabled = #sub == 0 }
   end
   -- every chapter and side chapter of your routes that isn't behind you: those with a quest in your log, then by
@@ -464,21 +521,25 @@ function UI.trackerMenu()
   end
   -- The dungeons: how many of each one's quests you hold or have done, each quest with its giver. Following one
   -- leads to its quests one after the other, then into it, then to whoever waits for them.
+  local function questList(arc, id)
+    local list, have, done = {}, 0, 0
+    for _, s in ipairs(arc.steps) do
+      if s.a == "accept" and not s.lead and not s.errand and N.applies(s, id) then
+        local state = N.stepState(s)
+        if state == "done" then done = done + 1 elseif state ~= "none" then have = have + 1 end
+        list[#list + 1] = { text = s.q, info = true, right = (state == "done" and "done") or (state ~= "none" and "in your log")
+          or (s.inside and "inside") or (s.gate == "wait" and (s.after and not s.fromDrop and ("after " .. s.after) or "from a drop")) or s.zone or "" }
+      end
+    end
+    return list, have, done
+  end
   add({ text = "Dungeons", sub = function()
     local out, later = {}, {}
     local id = ns.identity()
     for _, c in ipairs(N.dungeonChains()) do
-      local list, have, done = {}, 0, 0
-      for _, s in ipairs(c.arc.steps) do
-        if s.a == "accept" and not s.lead and not s.errand and N.applies(s, id) then
-          local state = N.stepState(s)
-          if state == "done" then done = done + 1 elseif state ~= "none" then have = have + 1 end
-          list[#list + 1] = { text = s.q, info = true, right = (state == "done" and "done") or (state ~= "none" and "in your log")
-            or (s.inside and "inside") or (s.gate == "wait" and (s.after and not s.fromDrop and ("after " .. s.after) or "from a drop")) or s.zone or "" }
-        end
-      end
+      local list, have, done = questList(c.arc, id)
       if #list > 0 then
-        local row = chainItem(c, c.title .. GREY .. "  (" .. (c.lvl or "?") .. ")|r", true)
+        local row = chainItem(c, c.title .. GREY .. "  (" .. (c.lvl or "?") .. ")|r", "Follow this dungeon now")
         if not c.focused and c.left > 0 then row.right = done == #list and "done" or string.format("%d of %d quests", have + done, #list) end
         row.sub = row.sub or {}
         row.disabled = nil
@@ -489,6 +550,35 @@ function UI.trackerMenu()
     if #later > 0 then out[#out + 1] = { text = "Dungeons of other levels", right = tostring(#later), sub = later } end
     return out
   end })
+  -- The keys (Keys.lua): those that open the way in, then those that only open a side door. What each opens, who needs it,
+  -- and its quests, or who has it.
+  if ns.Keys then add({ text = "Keys & Attunements", sub = function()
+    local K, id = ns.Keys, ns.identity()
+    local by, inn, side = {}, { { text = "To get in", title = true } }, { { text = "Shortcuts and side doors", title = true } }
+    for _, c in ipairs(N.keyChains()) do by[c.arc] = c end
+    for _, k in ipairs(K.list) do
+      local c, have, state = by[k.arc or false], K.have(k), nil
+      local row = { sub = {} }
+      if c then
+        local list, done, all = questList(k.arc, id), K.count(k, id)
+        row = chainItem(c, nil, "Follow these quests now", function(on) K.skip(k, on) end)
+        row.sub = row.sub or {}
+        if have then row.sub = {} -- (nothing left to do for it)
+        elseif not c.focused and c.left > 0 and (done > 0 or c.next) then state = string.format("%d of %d done", done, all) end
+        row.sub[#row.sub + 1] = { text = "Its quests", right = tostring(#list), sub = list }
+      end
+      row.disabled = nil
+      row.text = k.name .. GREY .. "  (" .. k.place .. ")|r"
+      row.right = have and "you have it" or state or row.right or "no quest"
+      if k.from and not have then table.insert(row.sub, 1, { text = k.from, info = true }) end
+      if k.who then table.insert(row.sub, 1, { text = k.who, info = true }) end
+      table.insert(row.sub, 1, { text = "Opens: " .. k.opens, info = true })
+      local to = (k.door or k.asks) and inn or side
+      to[#to + 1] = row
+    end
+    for _, row in ipairs(side) do inn[#inn + 1] = row end
+    return inn
+  end }) end
   if cur and cur.side then
     local s = cur.side
     add({ text = "Side chain", right = s.arc.title, sub = {
@@ -700,6 +790,21 @@ function UI.setTextSize(n)
 end
 function UI.stepTextSize(by) return UI.setTextSize(UI.textSize() + by) end
 
+-- A zone in a few words (ZoneStories.lua), under the chapter's zone when the guide first leads you there: until the first
+-- step of a chapter there is done, then only on hover over the chapter's head.
+local function zoneStory(zone) local id = ns.Zones.id(zone); return id and (ns.ZoneStories or {})[id], id end
+-- the chapter's zone; the quests for a key (Keys.lua) lead through many, so there it is the step's
+local function zoneOf(st) return st.arc.route.keyRoute and st.zone or st.arc.zone end
+local function zoneIntro(st, beside)
+  local text, id = zoneStory(zoneOf(st))
+  if not text then return nil end
+  local ui = ns.char.ui
+  ui.zoneMet = ui.zoneMet or {}
+  if not ui.zoneMet[id] then ui.zoneMet[id] = st.key
+  elseif ui.zoneMet[id] ~= st.key and not beside then ui.zoneMet[id] = true end
+  return ui.zoneMet[id] ~= true and text or nil
+end
+
 local function buildTracker()
   tracker = CreateFrame("Frame", "JLGTracker", UIParent, BD)
   local T = tracker
@@ -772,7 +877,7 @@ local function buildTracker()
     b:SetScript("OnClick", function(_, btn)
       if btn == "RightButton" then UI.openTrackerMenu(); return end
       local st = T[field]
-      if not st then return end
+      if not st or line == T.arc then return end
       if field == "dungeonSide" and st.a == "do" then return end -- a run isn't done by a click
       -- a quest's step ticks itself; a note or a travel step takes your word for it. The gold lines always did.
       if field ~= "cur" or st.a == "note" or st.a == "go" then N.markDone(st) end
@@ -782,7 +887,17 @@ local function buildTracker()
       if not st or not GameTooltip then return end
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
       GameTooltip:AddLine(st.arc.title, 1, 0.82, 0)
+      if line == T.arc then -- the chapter's head: its zone, and its own summary where the window doesn't show that
+        local about = zoneStory(zoneOf(st))
+        if about then GameTooltip:AddLine(zoneOf(st), 1, 1, 1); GameTooltip:AddLine(about, 0.75, 0.82, 0.9, true) end
+        if not sections().story and st.arc.story then GameTooltip:AddLine(st.arc.story, 0.75, 0.82, 0.9, true) end
+        GameTooltip:AddLine(tip, 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+        return
+      end
       GameTooltip:AddLine(UI.stepText(st), 1, 1, 1, true)
+      -- the gold lines' chapters have their summary here: the window has room for the story's own only
+      if field ~= "cur" and st.arc.story then GameTooltip:AddLine(st.arc.story, 0.75, 0.82, 0.9, true) end
       if field == "dungeonSide" and st.xp then GameTooltip:AddLine(commas(st.xp) .. " experience", 0.5, 0.8, 1) end
       if field == "dungeonSide" and st.a == "do" then GameTooltip:AddLine(tip, 0.6, 0.6, 0.6, true)
       elseif field ~= "cur" or st.a == "note" or st.a == "go" then GameTooltip:AddLine("Click: done.  " .. tip, 0.6, 0.6, 0.6, true)
@@ -793,6 +908,7 @@ local function buildTracker()
     b:Hide()
     return b
   end
+  T.headHit = hitFor(T.arc, "cur", "Right-click: the menu (done, skip, zone, quest chains).")
   T.stepHit = hitFor(T.step, "cur", "Right-click: the menu (done, skip, zone, quest chains).")
   T.classHit = hitFor(T.classLine, "classSide", "Right-click: the menu (Class quests follows or skips a chain).")
   T.runHit = hitFor(T.runLine, "dungeonSide", "Right-click: the menu (Dungeons follows one, or skips its quests).")
@@ -896,17 +1012,27 @@ function UI.watchLines(out)
   if #w.quests > 0 then out[#out + 1] = GREY .. "Quest rewards: " .. table.concat(w.quests, ", ") .. "|r" end
 end
 
--- the step in hand, with the objectives of its quest as your log has them (Assist.lua)
-local function stepWithObjectives(st)
+-- the step in hand, with the objectives of its quest as your log has them (Assist.lua), and the quests that are done along with it
+-- (res.together, Nav.lua) with what they still want
+local function stepWithObjectives(st, along)
   local t = UI.stepText(st)
   local objs = ns.Assist and ns.Assist.objectives(st)
   if objs then
-    -- parts in several zones: where each is, and which one the arrow leads to
-    local _, now, zones = ns.Assist.part(st)
+    -- parts in several places: which one the arrow leads to, and in several zones where each is
+    local _, now, zones, one = ns.Assist.part(st)
     for i, o in ipairs(objs) do
       local z = zones and zones[i]
-      t = t .. (z and i == now and ("\n" .. GOLD .. "  > |r") or "\n    ") .. (o.done and (GREY .. MARK_DONE) or WHITE) .. o.text .. "|r"
+      t = t .. ((z or one) and i == now and ("\n" .. GOLD .. "  > |r") or "\n    ") .. (o.done and (GREY .. MARK_DONE) or WHITE) .. o.text .. "|r"
         .. (z and (GREY .. "  " .. z .. "|r") or "")
+    end
+  end
+  for _, g in ipairs(st.goods and ns.Supply.lines(st) or {}) do -- (what to buy, and for which quest)
+    t = t .. "\n    " .. (g.done and (GREY .. MARK_DONE) or WHITE) .. g.text .. "|r" .. GREY .. "  " .. g.quests .. "|r"
+  end
+  for i, w in ipairs(along or {}) do
+    t = t .. "\n" .. (i == 1 and GOLD .. "At the same time: |r" or "") .. (w.q or "")
+    for _, o in ipairs(ns.Assist and ns.Assist.objectives(w) or {}) do
+      if not o.done then t = t .. "\n    " .. WHITE .. o.text .. "|r" end
     end
   end
   return t
@@ -922,10 +1048,10 @@ function UI.refreshTracker()
   T.xpCur = UI.xpLine()
   T.xp:SetText(T.xpCur)
   local rest = {}
-  local function gold(line, hit, field, label, st, words)
+  local function gold(line, hit, field, label, st, words, arc, to)
     T[field] = st
     if st then
-      line:SetText(GOLD .. label .. " (" .. st.arc.title .. "):|r " .. (words or first(UI.stepText(st))))
+      line:SetText(GOLD .. label .. " (" .. (arc or st.arc).title .. "):|r " .. (words or first(UI.stepText(st))) .. (to and to ~= st.q and (", for " .. to) or ""))
       hit:Show()
     else
       line:SetText(""); hit:Hide()
@@ -948,7 +1074,7 @@ function UI.refreshTracker()
     T.bar:SetValue(0); T.barText:SetText("")
     T.arc:SetText("")
     T.story:SetText("No story route for your faction and level yet. More zones are being added.")
-    T.step:SetText(""); T.cur = nil; T.stepHit:Hide()
+    T.step:SetText(""); T.cur = nil; T.stepHit:Hide(); T.headHit:Hide()
     gold(T.classLine, T.classHit, "classSide", "Class", nil)
     gold(T.runLine, T.runHit, "dungeonSide", "Dungeon", nil)
     gold(T.sideLine, T.sideHit, "side", "Side", nil)
@@ -967,50 +1093,122 @@ function UI.refreshTracker()
   local st = cur.step
   T.cur = st
   gold(T.classLine, T.classHit, "classSide", "Class", cur.classSide)
-  gold(T.runLine, T.runHit, "dungeonSide", "Dungeon", cur.dungeonSide, ns.Runs and ns.Runs.line(cur))
-  gold(T.sideLine, T.sideHit, "side", "Side", cur.side)
+  gold(T.runLine, T.runHit, "dungeonSide", "Dungeon", cur.dungeonSide, ns.Runs and ns.Runs.line(cur), cur.dungeonFor, cur.dungeonLeads)
+  gold(T.sideLine, T.sideHit, "side", "Side", cur.side, cur.side and cur.side == cur.sideNear and cur.side.a == "accept"
+    and first(UI.stepText(cur.side)) .. ", right beside your work" or nil)
   T.storyLine:SetText(cur.story and (GOLD .. "Story (" .. cur.story.arc.title .. "):|r " .. first(UI.stepText(cur.story))) or "")
   -- what you chose in the menu, said plainly
   local notes = {}
+  local off = ns.Runs and ns.Runs.offText(cur, true) -- (on the way to a dungeon)
+  if off then notes[1] = "|r" .. GOLD .. off end
+  local front = ns.Runs and ns.Runs.frontText(cur) -- (or done in front of its door)
+  if front then notes[#notes + 1] = "|r" .. GOLD .. front end
+  local big = ns.Runs and ns.Runs.eliteText(cur, true) -- (an elite quest, and you are alone)
+  if big then notes[#notes + 1] = "|r" .. GOLD .. big end
+  if N.down() then
+    table.insert(notes, 1, "|r" .. GOLD .. (ns.Travel.soul() and "The arrow leads back to your corpse. " or "") .. "This stays your target until you are alive again.")
+  end
   if cur.zone and not cur.focus then notes[#notes + 1] = "Your choice of zone. Right-click, Zone, to change it." end
   if cur.zoneIdle and not cur.focus then notes[#notes + 1] = cur.zoneIdle .. " has nothing open for you right now, so the story goes on. Right-click, Zone, to choose again." end
-  if cur.beside then
+  if cur.shopping then notes[#notes + 1] = ns.Supply.note()
+  elseif cur.flight then notes[#notes + 1] = ns.Flights.note()
+  elseif cur.homing then -- (what it saves is said below: tipText)
+  elseif cur.leavingBeside then
+    notes[#notes + 1] = "It is finished, and who takes it is right beside you. After that: " .. first(UI.stepText(cur.leaving)) .. "."
+  elseif cur.leavingOffer then
+    notes[#notes + 1] = (cur.leavingOffer == "beside" and "It is offered right beside you" or "It is offered on your way") .. ", and the guide needs it here: taken along now, it saves a trip. After that: "
+      .. first(UI.stepText(cur.leaving)) .. " (right-click to go there now)."
+  elseif cur.leavingWork then
+    notes[#notes + 1] = (st.a == "turnin" and "It is finished, and handed in " or "It is in your quest log and done ")
+      .. (cur.leavingWork == "near" and "close by: that before the way leads on" or "on your way") .. ". After that: "
+      .. first(UI.stepText(cur.leaving)) .. " (right-click to go there now)."
+  elseif cur.leaving then
+    local here = N.place(st).zone
+    notes[#notes + 1] = (cur.leavingFar and "It is finished and handed in close by: that before you travel on"
+      or (cur.leavingOn == "more" and "There is more to do here" or cur.leavingOn and "What you handed in goes on right here" or "It is finished and handed in here") .. ": that before you leave" .. (here and " " .. here or "")) .. ". After that: " .. first(UI.stepText(cur.leaving))
+      .. (cur.leavingOn and " (right-click to go there now)." or ".")
+  elseif cur.training then
+    notes[#notes + 1] = "To your trainer first. Right-click, Skip this step, to go on without it."
+  elseif cur.beside then
     notes[#notes + 1] = cur.dungeonWhy == "in" and "You are in the dungeon: its quests come first while you are."
-      or "A dungeon quest right beside your way. The story goes on after it."
+      or cur.dungeonWhy == "front" and "The story goes on after it." or "A dungeon quest right beside your way. The story goes on after it."
   end
-  if cur.focusFirst then
+  if st and (st.path or st.home) then
+    notes[#notes + 1] = (st.path and "The guide goes on once you have the flight path." or "The guide goes on once this inn is your home.") .. " Right-click, Skip this step, to go on without it."
+  end
+  if cur.focusLeads and not (cur.leaving or cur.flight or cur.shopping or cur.homing) then notes[#notes + 1] = "It leads to " .. cur.focusLeads .. ", a quest of " .. cur.focus.title .. "." end
+  if cur.focusFirst and not (cur.leaving or cur.flight or cur.shopping or cur.homing) then
     notes[#notes + 1] = st and st.a == "accept" and st.q == cur.focusFirst and (cur.focus.title .. " goes on with " .. cur.focusFirst .. ", which is taken here.")
       or (cur.focus.title .. " opens after " .. cur.focusFirst .. ", so this comes first.")
   end
-  if cur.focus then notes[#notes + 1] = "You follow this chain. Right-click, Stop following, to go back to the story." end
-  if cur.focus and st and st.early then
-    notes[#notes + 1] = (st.a == "accept" and st.min) and ("It may not be on offer before level " .. st.early .. ".")
+  if cur.focusFor then notes[#notes + 1] = "On the way to the " .. cur.focusFor .. "." end
+  if cur.focus then notes[#notes + 1] = "You follow " .. (st and st.arc ~= cur.focus and cur.focus.title or "this chain") .. ". Right-click, Stop following, to go back to the story." end
+  if ns.Keys then
+    -- a key's quest that is done in a dungeon; what the door of the one you are led to wants; a key you lack where you are
+    local cave = st and cur.focus and st.cave
+    local door = cave or st and cur.focus and st.arc.route.dungeonRoute and (st.inside or st.a == "do" and not st.lead and not st.out) and st.arc
+    local inside = door and ns.Runs and ns.Runs.inside(door)
+    local wants = door and not inside and ns.Keys.door(door, true)
+    if wants then notes[#notes + 1] = wants end
+    local lack = ns.Keys.hint()
+    if lack then notes[#notes + 1] = lack end
+  end
+  if cur.focus and st and st.early and not (st.wall and st.wall ~= (st.zone or st.arc.zone)) then -- (the road has its own warning, below)
+    -- (where the game's own level is known the chapter waits for it: Nav.lua, st.shy)
+    notes[#notes + 1] = (st.a == "accept" and st.holdAt and not st.wall and (st.least or 1) <= 1) and ("It may not be on offer before level " .. st.early .. ".")
       or ("It is meant for level " .. st.early .. " and up: expect a hard fight, or bring help.")
   end
   if cur.focus and st and st.late then notes[#notes + 1] = "It is below your level now: it gives little experience." end
-  if cur.focusWaiting then
+  if cur.focusWaiting and cur.focusFull then
+    notes[#notes + 1] = ns.Runs.name(cur.focusWaiting) .. " goes on when your quest log has room for its quests."
+  elseif cur.focusWaiting and cur.focusFrom then
+    notes[#notes + 1] = cur.focusWaiting.title .. " waits for level " .. cur.focusFrom.least .. ", when the game offers " .. cur.focusFrom.q .. ": the story goes on meanwhile."
+  elseif cur.focusWaiting then
     notes[#notes + 1] = cur.focusWaiting.title .. (cur.focusAfter and (" waits until " .. cur.focusAfter .. " is done" ..
-      (type(cur.focusDungeon) == "string" and (", a quest of " .. cur.focusDungeon) or "")) or " has no step open") .. ": the story goes on meanwhile."
+      (type(cur.focusDungeon) == "string" and (", a quest of " .. cur.focusDungeon) or "") ..
+      (cur.focusWants and cur.focusWants.text and (" (" .. cur.focusWants.text:gsub("%.$", "") .. ")") or "")) or " has no step open") .. ": the story goes on meanwhile."
   end
   if cur.fullFor then
     notes[#notes + 1] = "Your quest log is full or nearly so: hand in what is finished first. After that: " .. first(UI.stepText(cur.fullFor)) .. "."
   elseif ((st and st.a == "accept") or (cur.side and cur.side.a == "accept" and (cur.focus or not cur.noRoom))) and N.logRoom() <= 0 then
     notes[#notes + 1] = "Your quest log is full: hand a quest in, or drop one you won't do, to make room for " .. (st and st.a == "accept" and "this one." or "the next one.")
-      .. (cur.spare and (" " .. cur.spare.title .. " (level " .. cur.spare.level .. ") has gone grey, for one.") or "")
+      .. (cur.spareSkipped and (" You skipped a step of " .. cur.spare.title .. ", for one.")
+        or cur.spare and not cur.spareFor and (" " .. cur.spare.title .. " (level " .. cur.spare.level .. ") has gone grey, for one.")
+        or cur.forDungeons and (" " .. cur.forDungeons .. " of its quests are for dungeons" .. (cur.spareFor and (", the lowest is " .. cur.spare.title
+          .. " (" .. ((cur.spare.level or 0) > 0 and ("level " .. cur.spare.level .. ", ") or "") .. ns.Runs.name(cur.spareFor) .. ")") or "") .. ".") or "")
+      .. (cur.tidy and " Right-click: Clean up the quest log shows what can go." or "")
   elseif cur.noRoom and not cur.focus then
     local names = {}
     for _, s2 in ipairs(cur.noRoom) do names[#names + 1] = s2.q end
     notes[#notes + 1] = "Your quest log is full: " .. table.concat(names, " and ") .. " can wait until " .. cur.noRoom[1].with .. " is handed in."
   end
   if cur.borrowedFrom and not cur.focus then notes[#notes + 1] = "Filling a level gap from " .. cur.route.title end
+  if cur.other and not cur.focus then notes[#notes + 1] = "You stay with this storyline. The guide would go on with " .. cur.other.arc.title .. " (right-click to go there)."
+  elseif cur.finishing and not cur.focus then notes[#notes + 1] = "Finishing what is left here before the story leads on." end
   if cur.sideFill and not cur.zone and not cur.focus then
-    notes[#notes + 1] = cur.nextHold and ("The story's next quests turn yellow at level " .. cur.nextHold .. ". This side chapter fills the gap.")
+    notes[#notes + 1] = cur.nextHold and ("The story goes on at level " .. cur.nextHold .. (cur.holdBy and ", when you are high enough for " .. cur.holdBy or "")
+      .. ". This side chapter fills the gap.")
       or "The story's own chapters are done here. This side chapter is what is left."
   end
   -- a long walk where the guide knows no flight path of yours: the game tells them only at a flight master
   if st and ns.Roads and ns.Travel then
-    local ok, way = pcall(function() local here = ns.Travel.map.quick(); return ns.Roads.advice(ns.Travel.route(st, here), here) end)
+    local ok, way = pcall(function()
+      local here = ns.Travel.map.quick()
+      local plan = ns.Travel.route(st, here)
+      -- (or your Hearthstone, a recall or a teleport that beats the road)
+      return ns.Hearth and ns.Hearth.note(plan, here) or ns.Roads.advice(plan and plan.road or plan, here)
+    end)
     if ok and way then notes[#notes + 1] = way end
+  end
+  local inn = ns.Hearth and ns.Hearth.tipText()
+  if inn then notes[#notes + 1] = inn end
+  local skills = ns.Training and ns.Training.tipText()
+  if skills then notes[#notes + 1] = skills end
+  -- what a quest of your log wants and no place has (st.nowhere): named in an inn or a city, where someone may sell or make it
+  if not (cur.focusLeads or cur.shopping) and ns.plain(IsResting and IsResting() or false) then
+    for i, s2 in ipairs(N.wanting(cur.id or ns.identity())) do
+      if i <= 2 and s2.text then notes[#notes + 1] = "In town you may find what " .. s2.q .. " wants: " .. s2.text end
+    end
   end
   -- quests that start from something you loot (Drops.lua)
   if ns.Drops then
@@ -1020,26 +1218,27 @@ function UI.refreshTracker()
   local head = {}
   if st then
     local arc = st.arc
-    head[1] = string.format("%s%s|r %s%s|r", BLUE, arc.title, GREY, (not cur.focus or cur.focus == arc) and not cur.beside and (done .. "/" .. total) or "")
-    local zl = N.zoneLabel(arc.zone, cur.id and cur.id.faction, arc.route or cur.route)
+    head[1] = string.format("%s%s|r %s%s|r", BLUE, arc.title, GREY, (not cur.focus or cur.focus == arc) and not cur.beside and not cur.training and not cur.leaving and not cur.flight and not cur.shopping and not cur.homing and (done .. "/" .. total) or "")
+    local zl = N.zoneLabel(zoneOf(st), cur.id and cur.id.faction, arc.route or cur.route)
     if zl then head[#head + 1] = GREY .. zl .. "|r" end
-    T.story:SetText(show.story and (arc.story or "") or "")
-    T.step:SetText(stepWithObjectives(st))
-    T.stepHit:Show()
+    local intro = show.story and not cur.training and not cur.flight and not cur.shopping and not cur.homing and zoneIntro(st, cur.beside or cur.leaving and not cur.leavingOffer)
+    T.story:SetText(show.story and (intro and intro .. "\n\n" or "") .. (arc.story or "") or "")
+    T.step:SetText(stepWithObjectives(st, cur.together))
+    T.stepHit:Show(); T.headHit:Show()
   else
     head[1] = BLUE .. cur.route.title .. "|r"
     if cur.holdLevel then
-      T.story:SetText(string.format("The next story quests are still orange or red for you. They turn yellow at %slevel %d|r.", GOLD, cur.holdLevel))
+      T.story:SetText(string.format("The next story quests are still above your level. The story goes on at %slevel %d|r.", GOLD, cur.holdLevel))
       if #N.dungeons() > 0 then
         T.step:SetText("Fill the gap with the dungeon below and its quests. Rested XP makes it go faster.")
       else
-        T.step:SetText("No dungeon fits right now. Turn on story extras in Options for more quests at your level, or hand in anything you're holding.")
+        T.step:SetText("No dungeon fits right now. " .. (ns.db.settings.storyExtras == false and "Turn on story extras in Options for more quests at your level, or hand" or "Hand") .. " in anything you're holding.")
       end
     else
       T.story:SetText("You've finished this route. Well told.")
       T.step:SetText("")
     end
-    T.stepHit:Hide()
+    T.stepHit:Hide(); T.headHit:Hide()
   end
   for _, n in ipairs(notes) do head[#head + 1] = GREY .. n .. "|r" end
   T.arc:SetText(table.concat(head, "\n"))
@@ -1060,8 +1259,8 @@ function UI.refreshTracker()
         if s2 == st then mark = BLUE .. ">>|r "
         elseif s2.done then mark = MARK_DONE -- left on the step when the route was last worked out
         elseif s2.gate == "outleveled" then mark = GREY .. "(skip)|r "
-        elseif s2.gate == "later" then mark = GREY .. "(later)|r "
-        elseif s2.gate == "wait" then mark = GREY .. (s2.fromDrop and "(from a drop)" or (s2.after or s2.with) and ("(after " .. (s2.after or s2.with) .. ")") or "(not in your log)") .. "|r "
+        elseif s2.gate == "later" then mark = GREY .. UI.laterText(s2) .. "|r "
+        elseif s2.gate == "wait" then mark = GREY .. UI.waitText(s2) .. "|r "
         else mark = GREY .. "-|r " end
         rest[#rest + 1] = mark .. first(UI.stepText(s2))
       end
@@ -1155,8 +1354,8 @@ local function chapterText(out, arc, cur)
     if st == cur.step then mark = STATE_MARK.current
     elseif st.done or ns.char.manualDone[st.key] or (ns.char.ui.skipped and ns.char.ui.skipped[st.key]) then mark = STATE_MARK.done
     elseif st.gate == "outleveled" then mark = GREY .. "(outleveled)|r "
-    elseif st.gate == "later" then mark = GREY .. "(later)|r "
-    elseif st.gate == "wait" then mark = GREY .. (st.fromDrop and "(from a drop)" or (st.after or st.with) and ("(after " .. (st.after or st.with) .. ")") or "(not in your log)") .. "|r "
+    elseif st.gate == "later" then mark = GREY .. UI.laterText(st) .. "|r "
+    elseif st.gate == "wait" then mark = GREY .. UI.waitText(st) .. "|r "
     else mark = STATE_MARK.todo end
     out[#out + 1] = mark .. UI.stepText(st):gsub("\n", "\n    ")
   end
@@ -1343,6 +1542,7 @@ function UI.refresh()
   UI.refreshPanel()
   if ns.Arrow then ns.Arrow.refresh() end
   if ns.Assist then ns.Assist.refresh() end
+  if ns.Ask then ns.Ask.look() end
 end
 
 -- ---------- tooltips ----------
@@ -1409,6 +1609,7 @@ ns.on("CE_XP", function()
 end)
 ns.on("CE_RECS", function() UI.refreshPanel() end)
 ns.on("CE_WATCH", function() UI.refreshTracker() end) -- the dungeon's watch list is ready
+ns.on("CE_WAY", function() UI.refreshTracker(); if ns.Assist then ns.Assist.refresh() end end) -- a quicker way, or an inn (Hearth.lua)
 
 SLASH_JARTINSGUIDE1 = "/jlg"
 SlashCmdList.JARTINSGUIDE = function(msg)
@@ -1450,7 +1651,7 @@ SlashCmdList.JARTINSGUIDE = function(msg)
     ns.print(string.format("tracker text size: %d. The standard is %d: /jlg text %d to %d sets another, /jlg text reset goes back.", UI.textSize(), UI.TEXT_STD, UI.TEXT_MIN, UI.TEXT_MAX))
   elseif msg == "reset" then
     ns.char.manualDone, ns.char.ui.skipped, ns.char.reached, ns.char.ui.marks = {}, {}, {}, nil
-    ns.print("route progress marks cleared."); UI.refresh()
+    ns.print("route progress marks cleared."); N.mine(); UI.refresh()
   elseif msg:find("^side") or msg:find("^class") then
     -- /jlg class [skip]: your class chain; /jlg side [skip]: the story's side arc
     local cur = N.current()

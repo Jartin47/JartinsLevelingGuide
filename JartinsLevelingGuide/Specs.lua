@@ -138,8 +138,9 @@ S.CLASSES = {
     leveling = "Enhancement",
     specs = {
       Elemental = { role = "caster", main = "sp", w = W{ sp = 1, hit = 13, crit = 10, haste = 11, int = 0.45, mp5 = 0.7, spi = 0.25, sta = 0.2, pierce = 4 } },
-      -- Enhancement weights are replaced live by the simulator; these are the fallback (sim, level 60)
-      Enhancement = { role = "melee", main = "str", sim = true, weapon = { k = 0.2, ref = 3.4 }, w = W{ wdps = 7, str = 1, int = 0.95, sp = 1.2, agi = 0.48, ap = 0.5, crit = 16.5, hit = 19.7, sta = 0.2 } },
+      -- Enhancement weights are replaced live by the simulator; these are the fallback (sim, level 60; Intellect and spell damage as the
+      -- class simulator, tools/sim, has them from 20 to 60)
+      Enhancement = { role = "melee", main = "str", sim = true, weapon = { k = 0.2, ref = 3.4 }, w = W{ wdps = 7, str = 1, int = 0.85, sp = 0.85, agi = 0.48, ap = 0.5, crit = 16.5, hit = 19.7, sta = 0.2 } },
       Restoration = { role = "healer", main = "heal", w = W{ heal = 1, crit = 9, haste = 8, int = 0.55, spi = 0.45, mp5 = 1.5, sta = 0.2 } },
     },
   },

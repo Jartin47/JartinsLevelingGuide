@@ -11,11 +11,24 @@ local Arrow = {}
 ns.Arrow = Arrow
 local arrow
 local ARROW_TEX = "Interface\\AddOns\\JartinsLevelingGuide\\Media\\Arrow"
+local GLOW = 90 / 64 -- (the border's picture, ArrowGlow, reaches this much further out than the arrow's)
 local DEFAULT_POS = { "TOP", UIParent, "TOP", 0, -140 }
 local function setWhy(why)
   Arrow.why = why
   if ns.db and ns.db.api then ns.db.api.arrow = why or "pointing" end -- saved, so the guide's author can see it
 end
+-- "I want the arrow color to change based on how "forward" it is pointing, a gradient from red (180 degrees off) to green (pointing straight
+-- forward). Once you are within 10 yards of an NPC target, I want it to slowly and gently pulse with a golden border" (the owner, 2026-12-29).
+-- angle: from the way you face to the way to go. By way of yellow, as halfway from green to red lies a dull brown.
+local AHEAD, ASIDE, BEHIND = { 0.2, 1, 0.2 }, { 1, 0.9, 0.1 }, { 1, 0.15, 0.1 }
+function Arrow.colour(angle)
+  local off = math.abs((angle + math.pi) % (2 * math.pi) - math.pi) / math.pi -- 0: straight ahead, 1: right behind you
+  local a, b, t = AHEAD, ASIDE, off * 2
+  if off > 0.5 then a, b, t = ASIDE, BEHIND, off * 2 - 1 end
+  return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t
+end
+local NEAR, OFF = 10, 12 -- yards: the border comes, and goes
+local PULSE, LOW = 2.6, 0.25 -- seconds from one glow to the next, and how much of it stays between them
 local function buildArrow()
   arrow = CreateFrame("Frame", "JLGArrow", UIParent)
   Arrow.frame = arrow
@@ -30,66 +43,120 @@ local function buildArrow()
   if ok == false or (ok == nil and arrow.tex.GetTexture and not arrow.tex:GetTexture()) then arrow.tex:SetTexture("Interface\\Minimap\\MinimapArrow") end
   arrow.tex:SetSize(42, 42)
   arrow.tex:SetPoint("TOP", 0, 0)
+  arrow.glow = arrow:CreateTexture(nil, "BORDER") -- the golden border, behind it
+  arrow.glow:SetTexture(ARROW_TEX .. "Glow")
+  arrow.glow:SetVertexColor(1, 0.82, 0.1)
+  arrow.glow:SetSize(42 * GLOW, 42 * GLOW)
+  arrow.glow:SetPoint("CENTER", arrow.tex, "CENTER")
+  arrow.glow:Hide()
+  arrow.cast = arrow:CreateTexture(nil, "ARTWORK") -- in the arrow's place while your Hearthstone or a spell is the way
+  arrow.cast:SetSize(36, 36)
+  arrow.cast:SetPoint("CENTER", arrow.tex, "CENTER")
+  arrow.cast:Hide()
   arrow.dist = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   arrow.dist:SetPoint("TOP", arrow.tex, "BOTTOM", 0, 2)
-  arrow.label = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  arrow.label:SetPoint("TOP", arrow.dist, "BOTTOM", 0, -1)
+  arrow.time = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- how long it takes to get there
+  arrow.time:SetPoint("TOP", arrow.dist, "BOTTOM", 0, -1)
+  arrow.goal = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- what to do there
+  arrow.goal:SetPoint("TOP", arrow.time, "BOTTOM", 0, -1)
+  arrow.goal:SetWidth(180)
+  arrow.label = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall") -- how to get there
+  arrow.label:SetPoint("TOP", arrow.goal, "BOTTOM", 0, -1)
   arrow.label:SetWidth(160)
   arrow:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Jartin's Leveling Guide")
     local st = arrow.step
+    if arrow.soul then GameTooltip:AddLine("Back to your corpse. Once you are alive again, on with:", 1, 0.82, 0, true) end
     if st then GameTooltip:AddLine(UI.stepText(st):gsub("\n.*", ""), 1, 1, 1, true) end
     -- the whole trip, leg by leg, when it is more than a walk
     local Tr, Ro = ns.Travel, ns.Roads
-    local ok, way = pcall(function() return st and Tr and Ro and Tr.route(st, Tr.map.quick()) end)
-    local legs = ok and way and Ro.lines(way) or {}
-    if #legs > 1 then
+    local ok, way, other = pcall(function()
+      local here = Tr and Tr.map.quick()
+      local w = st and Tr and Ro and not arrow.soul and Tr.route(st, here)
+      if w and w.kind == "cast" then
+        if ns.Hearth.declined(w, here) then return w.road, { "With " .. w.cast.name, w.eta } end
+        return w, { "By road", w.road.eta }
+      end
+      return w
+    end)
+    local all = ok and way and way.kind ~= "cast" and arrow.secs or nil -- (what the arrow says: it knows the way you walk)
+    local legs = ok and way and Ro.lines(way, all and way.rest and all - way.rest) or {}
+    if #legs > 1 or (ok and other) then
+      local function minutes(s) return math.max(1, math.floor(s / 60 + 0.5)) .. " min" end
       for _, l in ipairs(legs) do GameTooltip:AddDoubleLine(l[1], l[2] .. " min", 1, 0.82, 0, 1, 0.82, 0) end
-      GameTooltip:AddDoubleLine("In all, about", math.max(1, math.floor(way.eta / 60 + 0.5)) .. " min", 1, 1, 1, 1, 1, 1)
+      GameTooltip:AddDoubleLine("In all, about", minutes(all or way.eta), 1, 1, 1, 1, 1, 1)
+      if other then GameTooltip:AddDoubleLine(other[1], minutes(other[2]), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6) end
     end
     GameTooltip:AddLine("Drag to move. Lock or resize it in /jlg options.", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
   end)
   arrow:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  -- The way to go is worked out 20 times a second from a quick position (Travel.lua: T.aim); the arrow turns with
-  -- your facing every frame. Text and colour change only when they differ, so an idle arrow costs next to nothing.
-  local calc, aim, yd, near, shown, lastStep = 1, nil, nil, nil, nil, nil
+  -- The way to go is worked out 20 times a second from a quick position (Travel.lua: T.aim); the arrow turns with your facing every frame, and
+  -- into a new direction within a third of a second, so it never jumps. Text and colour change only when they differ, so an idle arrow costs next to nothing.
+  local calc, aim, yd, near, shown, lastStep, wasSoul = 1, nil, nil, false, nil, nil, false
+  local lit, beat, glowing = 0, 0, false -- the border: how much of it is there, where in its beat it is, and is it on the screen
   local ydWhole, ydText, fallback = nil, "", nil
   local function setText(fs, text) if fs.cur ~= text then fs.cur = text; fs:SetText(text) end end
-  local function setNear(v)
-    if near == v then return end
-    near = v
-    if v then arrow.tex:SetVertexColor(0.3, 1, 0.3) else arrow.tex:SetVertexColor(1, 0.82, 0.1) end
+  local function hideTex()
+    if shown ~= false then arrow.tex:Hide(); shown = false end
+    if glowing then arrow.glow:Hide(); lit, beat, glowing = 0, 0, false end
   end
-  local function hideTex() if shown ~= false then arrow.tex:Hide(); shown = false end end
+  local icon
+  local function setIcon(v) -- the spell's picture, or nil
+    if v == icon then return end
+    icon = v
+    if type(v) == "number" or type(v) == "string" then arrow.cast:SetTexture(v); arrow.cast:Show() else arrow.cast:Hide() end
+  end
+  -- "Can we add an estimated time enroute line under the distance below the arrow?" (the owner, 2026-12-28): the whole way, with its flights, boats
+  -- and waits. Under a minute in steps of ten seconds; what is shown holds until it is clearly another number. more: the distance above ends before
+  -- the spot, at a flight master or a dock.
+  local told, toldMore
+  local function setTime(secs, more)
+    arrow.secs = secs
+    if not secs or secs < 5 then told = nil; setText(arrow.time, ""); return end
+    local unit = secs < 55 and 10 or 60
+    if told and toldMore == more and math.abs(secs - told) <= unit * 0.6 then return end
+    local n = math.max(1, math.floor(secs / unit + 0.5))
+    told, toldMore = n * unit, more
+    local text = unit == 10 and n * 10 .. " s" or n < 60 and n .. " min" or math.floor(n / 60) .. " h " .. n % 60 .. " min"
+    setText(arrow.time, "about " .. text .. (more and " in all" or ""))
+  end
+  local turn -- the direction shown
   arrow:SetScript("OnUpdate", function(_, dt)
     local st = arrow.step
     calc = calc + dt
     if calc >= 0.05 or st ~= lastStep then
-      if st ~= lastStep then fallback = nil end
-      calc, lastStep = 0, st
-      if not st then
-        aim = nil; hideTex(); setText(arrow.dist, ""); setText(arrow.label, "")
+      local Tr = ns.Travel
+      local soul = Tr and Tr.soul and Tr.soul() or false -- (a ghost: back to your corpse, whatever the step is)
+      if st ~= lastStep or soul ~= wasSoul then
+        fallback, told, turn, near = soul and "" or nil, nil, nil, false
+        -- ("add (or skip this step) under the arrow for steps where a player is changing their hearthstone": the owner, 2026-12-30)
+        setText(arrow.goal, soul and "Back to your corpse" or UI.goal(st) .. (st and st.home and " (or skip this step)" or ""))
+      end
+      calc, lastStep, wasSoul, arrow.soul = 0, st, soul, soul
+      if not (st or soul) then
+        aim = nil; hideTex(); setIcon(nil); setText(arrow.dist, ""); setTime(nil); setText(arrow.label, "")
         setWhy("no step with a map spot"); return
       end
       -- the next leg of the quickest way there: flight path, dock, or the spot itself
-      local Tr = ns.Travel
       if not (Tr and Tr.aim) then return end
-      local ok, h, yards, msg = pcall(Tr.aim, st)
+      local ok, h, yards, msg, spell, secs, who = pcall(Tr.aim, st)
       if not ok then
         ns.fail("arrow", h)
-        h, yards, msg = nil, nil, nil
+        h, yards, msg, spell, secs, who = nil, nil, nil, nil, nil, nil
       end
       aim, yd = h, yards
+      near = h and who and yards and yards <= (near and OFF or NEAR) or false
+      setIcon(spell)
+      setTime(secs, secs and (not yards or secs > yards / Tr.pace() + 5) or false)
       if h then
         -- the distance is written out again only when its whole number changes
         local whole = yards and math.floor(yards) or nil
         if whole ~= ydWhole then ydWhole = whole; ydText = whole and (whole .. " yd") or "" end
         setText(arrow.dist, ydText)
         setText(arrow.label, msg or "")
-        setNear(yards ~= nil and yards < 12)
         setWhy(nil)
       else
         if not msg and fallback == nil then
@@ -106,9 +173,22 @@ local function buildArrow()
     local Tr = ns.Travel
     local facing = Tr and Tr.map.facing() or (GetPlayerFacing and GetPlayerFacing())
     if not facing then hideTex(); return end
-    local angle = aim - facing
-    if shown ~= true then arrow.tex:Show(); shown = true; arrow.angle = nil end
-    if not arrow.angle or math.abs(angle - arrow.angle) > 0.002 then arrow.angle = angle; UI.rotate(arrow.tex, angle) end
+    if shown ~= true then arrow.tex:Show(); shown = true; arrow.angle, turn = nil, nil end
+    turn = turn and turn + ((aim - turn + math.pi) % (2 * math.pi) - math.pi) * math.min(1, dt * 8) or aim
+    local angle = turn - facing
+    if not arrow.angle or math.abs(angle - arrow.angle) > 0.002 then
+      arrow.angle = angle
+      UI.rotate(arrow.tex, angle)
+      arrow.tex:SetVertexColor(Arrow.colour(angle))
+      if glowing then UI.rotate(arrow.glow, angle) end
+    end
+    -- the border comes and goes within a third of a second, and brightens and fades as it stays
+    lit = math.max(0, math.min(1, lit + (near and dt or -dt) * 3))
+    if lit > 0 then
+      if not glowing then glowing = true; UI.rotate(arrow.glow, arrow.angle); arrow.glow:Show() end
+      beat = (beat + dt / PULSE) % 1
+      arrow.glow:SetAlpha(lit * (LOW + (1 - LOW) * (0.5 - 0.5 * math.cos(2 * math.pi * beat))))
+    elseif glowing then arrow.glow:Hide(); beat, glowing = 0, false end
   end)
 end
 function Arrow.apply()
@@ -123,6 +203,7 @@ function Arrow.status()
   if not arrow then return "the arrow isn't built yet" end
   if ns.db.settings.arrow == false then return "the arrow is turned off" end
   local st = arrow.step
+  if arrow.soul then return "leading back to your corpse" .. (Arrow.why and ": " .. Arrow.why or "") end
   if not st then return "nothing to point at: the current steps have no map spot" end
   local p = N.place(st)
   local where = (p.npc and (p.npc .. ", ") or "") .. tostring(p.zone or "?") .. (p.x and string.format(" (%.1f, %.1f)", p.x, p.y) or "")
@@ -139,10 +220,13 @@ end
 function Arrow.refresh()
   if not arrow then return end
   local cur = N.latest()
-  arrow.step = cur and cur.step
-  if arrow.step and not N.place(arrow.step).x then
-    -- no spot for this step: point at the next step that has one
-    for _, s2 in ipairs(cur.upcoming or {}) do if N.place(s2).x then arrow.step = s2; break end end
+  local st = cur and cur.step
+  arrow.step = st
+  if st and not st.qk and not N.place(st).x then
+    -- No spot for this step (a note, something to do anywhere): on to the next one that has a spot and can be done now. A quest's own work never
+    -- gives the arrow to another quest: its line says what to do, and nothing points elsewhere ("Apple of my Eye doesnt unlock until after
+    -- finishing Saving Sunnyglade", the owner, 2026-12-29: the arrow led there while the tracker asked for something else).
+    for _, s2 in ipairs(cur.upcoming or {}) do if N.possible(s2) and N.place(s2).x then arrow.step = s2; break end end
   end
 end
 
@@ -348,6 +432,27 @@ local function buildOptions(parent)
   end, "Standard size", function() UI.setTrackerSize(nil, nil, "options") end)
   check("Show the floating arrow", function() return S().arrow ~= false end, function(v) S().arrow = v end, "A small arrow pointing to your next objective. Drag it anywhere.")
   check("Lock the arrow in place", function() return S().arrowLocked end, function(v) S().arrowLocked = v end)
+  check("Use the Hearthstone, Astral Recall and teleports where they are quicker", function() return S().hearth ~= false end,
+    function(v) S().hearth = v; if ns.Travel then ns.Travel.forgetRoute() end end,
+    "Where your Hearthstone saves four minutes over the road, or a spell of yours one, the arrow shows it first (with Astral Recall one minute is enough for the stone too). Walk on without it and the arrow shows the road again. In a town where a home would save you at least four minutes, the arrow leads to the innkeeper. It casts nothing itself.")
+  check("Take a dangerous road where that saves time", function() return S().dangerousRoads ~= false end,
+    function(v) S().dangerousRoads = v; if ns.Travel then ns.Travel.version = (ns.Travel.version or 0) + 1 end; ns.fire("CE_NAV") end,
+    "Where the quickest way leads through a zone above your level, the guide estimates how often you would die on it. It takes that way only if it still saves three minutes with those deaths counted, never with more than two of them to be expected, and the tracker tells you first. For one trip, the tracker's right-click menu has the safe way.")
+  check("Lead round what is in the way", function() return S().waypoints ~= false end,
+    function(v) S().waypoints = v; ns.fire("CE_NAV") end,
+    "On foot the arrow goes by the corners of the way: through gates and passes, over bridges, round mountains, lakes and cliffs. The yards under it are the yards to walk. Off, it always points straight at the next stop.")
+  check("Lead to new flight paths that save time", function() return S().flightPaths ~= false end,
+    function(v) S().flightPaths = v; ns.fire("CE_NAV") end,
+    "The arrow stops at a flight master whose path you don't have yet when he is right by your way, or when his path makes your next trips shorter by more than the way round by him takes.")
+  check("Buy what the next quests want while you are in a capital city", function() return S().shopping ~= false end,
+    function(v) S().shopping = v; ns.fire("CE_NAV") end,
+    "While you are in a capital city, the arrow goes to the auction house or a vendor there for what one of the next five quests of your guide wants: metal bars, cloth, crafted things. It never leads you to a city for that. Skip the step to go on without it.")
+  check("Ask when new skills at your trainer are worth the way", function() return S().training ~= false end,
+    function(v) S().training = v; ns.fire("CE_NAV") end,
+    "Near a flight master the guide asks whether you want to go to your trainer first, when the skills you could learn there save more time over the next two levels than the way costs. A trainer right by your way gets a line in the tracker.")
+  check("Ask when I can learn to ride", function() return S().riding ~= false end,
+    function(v) S().riding = v; ns.fire("CE_NAV") end,
+    "From level 40, once you have 92 gold and are honored with your race's faction, the guide asks whether you want to train riding, and tells you how much travel it saves you until level 60. Paladins and Warlocks are asked at 40: a quest of their class teaches it for nothing.")
   cycle(function() return "Arrow size: " .. C.GOLD .. string.format("%d%%", (S().arrowScale or 1) * 100) .. "|r" end, "Change size", function()
     local steps = { 0.7, 0.85, 1, 1.2, 1.5 }
     local cur, nextV = S().arrowScale or 1, 0.7
@@ -356,8 +461,15 @@ local function buildOptions(parent)
   end)
   check("Keep quests green or yellow (skip grey, hold orange and red; dungeon quests excepted)", function() return S().levelFilter ~= false end, function(v) S().levelFilter = v end)
   check("Include story extras (lore quests that give little XP)", function() return S().storyExtras ~= false end, function(v) S().storyExtras = v end)
-  check("Dungeon quests on a line of their own (the tracker's gold Dungeon line)", function() return S().dungeonLine ~= false end, function(v) S().dungeonLine = v; ns.fire("CE_NAV") end)
+  check("Dungeon quests: the tracker's gold Dungeon line, and the question when one is ready", function() return S().dungeonLine ~= false end, function(v) S().dungeonLine = v; ns.fire("CE_NAV") end)
   check("A dungeon quest right beside your way takes the main line for a moment", function() return S().dungeonBeside ~= false end, function(v) S().dungeonBeside = v; ns.fire("CE_NAV") end)
+  cycle(function()
+    local how = ns.char.ui.changes
+    return "When the guide would leave a storyline: " .. C.GOLD .. (how == "yes" and "go" or how == "no" and "stay" or "ask") .. "|r"
+  end, "Change", function()
+    local how = ns.char.ui.changes
+    ns.char.ui.changes = (not how and "yes") or (how == "yes" and "no") or nil
+  end)
   cycle(function()
     local cur = N.current()
     return "Story route: " .. C.GOLD .. (ns.char.ui.route or ("Auto: " .. (cur and cur.route.title or "none"))) .. "|r"
@@ -380,6 +492,8 @@ local function buildOptions(parent)
   check("Only automate quests in the story guide", function() return S().autoGuideOnly ~= false end, function(v) S().autoGuideOnly = v end, "When on, auto accept and auto turn in only act on quests the guide includes.")
   check("Auto pick the best quest reward", function() return S().autoReward end, function(v) S().autoReward = v end, "Picks the reward that's the biggest upgrade for your spec (the simulator for Enhancement Shaman, stat weights for others), or the one that sells for most if nothing is an upgrade, and takes it.")
   check("Point out the best reward", function() return S().highlightReward ~= false end, function(v) S().highlightReward = v end, "Marks the best reward and names it in chat, without choosing for you.")
+  check("Turn on combat logging when I log in", function() return S().combatLog == true end, function(v) ns.Automation.combatLog(v) end,
+    "The game then writes every fight to a file in its Logs folder, as /combatlog does. The guide sends that file nowhere. It grows by some megabytes an hour and is never deleted by itself.")
 
   header("Finding things")
   check("Mark the step's NPC and enemies when they come near", function() return S().marks ~= false end, function(v) S().marks = v end,
@@ -499,8 +613,11 @@ local function buildMM()
   mm:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   mm:RegisterForDrag("LeftButton")
   local icon = mm:CreateTexture(nil, "BACKGROUND")
-  icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-  icon:SetSize(20, 20)
+  -- the guide's own picture (Media/Icon.tga, made round by tools/make_icon.py); the game's book if the client can't load it
+  local ok = icon:SetTexture("Interface\\AddOns\\JartinsLevelingGuide\\Media\\Icon")
+  if ok == false or (ok == nil and icon.GetTexture and not icon:GetTexture()) then icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09") end
+  icon:SetSize(21, 21)
+  mm.icon = icon
   icon:SetPoint("CENTER", 0, 1)
   local border = mm:CreateTexture(nil, "OVERLAY")
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")

@@ -3,16 +3,19 @@
 ## Notes: Story-first quest guide with gear advice for every class. /jlg
 ## X-License: GPL-3.0-only
 ## Author: Jartin
-## Version: 2.20.3
+## Version: 2.27.3
 ## SavedVariables: JLGDB
 ## OptionalDeps: TomTom
 
 Zones.lua
+ZoneStories.lua
 Data.lua
 Dungeons.lua
 QuestMobs.lua
 NpcIds.lua
 QuestSpots.lua
+WorkSpots.lua
+QuestLinks.lua
 TalentPaths.lua
 Specs.lua
 Sim.lua
@@ -24,8 +27,20 @@ Collector.lua
 Measure.lua
 Share.lua
 TravelData.lua
+WaysData.lua
 Travel.lua
+CavesData.lua
+Caves.lua
 Roads.lua
+Ways.lua
+Hearth.lua
+TrainingData.lua
+Training.lua
+RidingData.lua
+Riding.lua
+Flights.lua
+SupplyData.lua
+Supply.lua
 Runs.lua
 Routes\Shared_40_50.lua
 Routes\Dungeon_Quests.lua
@@ -41,8 +56,11 @@ Routes\Alliance_40_50.lua
 Routes\Horde_40_50.lua
 Routes\Both_50_60.lua
 Routes\Class_Quests.lua
+Keys.lua
 UI.lua
 Windows.lua
 Talents.lua
 Automation.lua
 Assist.lua
+Tidy.lua
+Ask.lua

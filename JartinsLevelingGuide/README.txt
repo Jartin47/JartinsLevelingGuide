@@ -1,4 +1,4 @@
-Jartin's Leveling Guide 2.20.3 (WoW Forever, interface 16001)
+Jartin's Leveling Guide 2.27.3 (WoW Forever, interface 16001)
 A story-first quest guide, a background gear advisor for every class, and a character export.
 
 INSTALL
@@ -33,7 +33,9 @@ HELP MAKE THE GUIDE BETTER: THE UPLOADER (optional, Windows)
 WHAT RUNS IN THE BACKGROUND (no button presses needed)
 - Gear advisor. After login, level-ups, gear changes, talent changes and new loot it re-scores your gear in small
   slices (a few milliseconds per frame, paused in combat).
-  * Enhancement Shaman: full 15-second combat simulation against a same-level mob, and stat weights measured from it.
+  * Enhancement Shaman with a two-hander, from level 20: simulated fights against a same-level mob with the game's own
+    numbers, and stat weights measured from them. The mob hits somebody else, as in a group, so Lightning Shield
+    doesn't count.
   * Every other class and spec: stat weights per spec for your level (crit, hit, haste and expertise are worth less at
     low levels). These are estimates, not a simulation.
   * Hit and expertise count by what you would have without the item: what keeps you at the cap keeps its worth, and
@@ -45,6 +47,8 @@ WHAT RUNS IN THE BACKGROUND (no button presses needed)
     weapons and rogues' main hands, fast for an off hand with poison. Assassination and Subtlety prefer daggers. These
     figures were measured with ForeverDB.net's simulator.
   * Effects the figure leaves out are named: "(without its chance on hit)", "(without its Use effect)".
+  * A difference under 0.3% is smaller than the estimate is exact. The tooltip then says "about the same", in grey: go by
+    health and armor.
   * Bag items that beat what you wear get one chat message each. Every item tooltip shows a JLG line:
     DPS change for Enhancement, % change for other specs, and "(at level N)" for gear you can't wear yet.
 - Story guide. Tracks your quest log and turn-ins and moves to the next step on its own.
@@ -60,8 +64,9 @@ WINDOWS AND BUTTONS
   * Its text size: right-click it, Text size (the menu's own letters follow). Options has it too, a step at a
     time, and /jlg text 15 sets any size from 8 to 24; the game's own is 10. One setting for all your characters.
   * It has no buttons. Right-click it for the menu: mark the step done, skip it, undo, set a map waypoint, choose
-    the zone to work in, a quest chain to follow, your class quests, which parts the window shows, the size of its
-    text and of the window, the full guide, the talent planner, Options, hide the window.
+    the zone to work in, a quest chain to follow, your class quests, the dungeons, the keys and attunements, clean up
+    the quest log, which parts the window shows, the size of its text and of the window, the full guide, the talent
+    planner, Options, hide the window.
   * A click on the step ticks a note or a travel step (a quest's steps tick themselves). A click on a gold
     Class or Side line ticks that line's step.
   * Zone: the guide picks the zone for you. Choose one in the menu and the guide works there first, from whichever
@@ -71,8 +76,13 @@ WINDOWS AND BUTTONS
     log first, and your class's chains. Follow one and it is the guide at once, below your level or above it: the
     window goes by its name and progress, and leads you to a quest it needs first. The story's own step waits on a
     "Story" line until the chain is done or you pick "Stop following". Skip a chain, or bring a skipped one back.
-- Floating arrow: a small gold arrow that points at your next objective, with distance. Drag it anywhere; lock or
-  resize it in Options. It turns green when you're there. When it can't point (in an instance, or on another
+    When the game doesn't offer the chain's next quest at your level yet, the window says from which level it does,
+    the story goes on meanwhile, and at that level the chain has the line again.
+- Floating arrow: a small arrow that points the way to your next objective, with the distance to walk and about how
+  long the whole way takes. Its color shows how well you are headed: green straight ahead, yellow to the side, red
+  behind you. Within 10 yards of somebody you are sent to (a quest giver, a trainer, an innkeeper, a shop, a flight
+  master) a golden border slowly pulses around it. Drag it anywhere; lock or
+  resize it in Options. When it can't point (in an instance, or on another
   continent with no known boat), it shows what to do instead, such as "Travel to Feralas". When one part of
   a quest is finished and another is done elsewhere, it goes on to that one. /jlg arrow brings it
   back if it's hidden and says what it's pointing at; /jlg arrow reset moves it back to the top of the screen.
@@ -91,9 +101,44 @@ WINDOWS AND BUTTONS
     a fight until you /reload.
 - Quests that start from something you loot: when one can drop where you are working, the tracker says what to look out
   for. It sends you out to farm a drop only when a whole chain or a dungeon's quests hang on it.
-- Nothing finished is left behind: near the hand-in of a finished quest whose chapter you have moved on from, the gold
-  Side line shows it. With a full quest log the guide leads you to the nearest hand-ins first, or names a grey quest
-  you could abandon.
+- Nothing finished is left behind: before the arrow leads you out of a zone it takes you to what you can hand in
+  there, or close by on your way, whichever chapter it belongs to. Within a zone it never walks you away from
+  someone who would take a finished quest right beside you. What the quest's chapter goes on with in that zone
+  comes first as well. If that is a lot, or another storyline has more for you there, the guide asks first. Your
+  answer holds until you are done there; right-click, "Go on with the story now", leaves sooner.
+  Near the hand-in of a finished quest whose chapter you have moved on from, the gold Side line shows it. With a full
+  quest log the guide leads you to the nearest hand-ins first, or names a quest you could abandon: a grey one, one
+  you skipped a step of, or the lowest of many dungeon quests. A quest you skipped the rest of isn't offered again.
+  With ten dungeon quests or more in the log, its last five places are kept for the story.
+- Work near you comes first: when the next step leads away and a quest in your log is done near you or on your way, the
+  arrow leads there before. What you have started it stays on until it is done; only someone right beside you who takes
+  a finished quest comes in between. Right-click, "Leave this for later", goes on without it.
+- Quests that belong together are done together. When someone near you or on your way offers a quest the guide will need
+  in this zone anyway, the arrow goes there first, so you never make the trip twice. The story still comes in its order.
+  While you work, the tracker lists the other quests of your log that are done in the same place or want the same
+  creatures under "At the same time", and marks those creatures too. Everything you hold for that area is finished
+  before the arrow leaves it.
+- The arrow only leads to what you can do now: never to a quest the game doesn't offer you yet. A quest for something
+  that is crafted, bought or found by chance never holds it up. It waits in your log, the tracker names what it wants
+  while you are in a town, and once you have it the arrow leads to the hand-in. Where nobody has written down the place
+  of a quest's work, the arrow takes the game's own mark on your map.
+- Under the ground: where a quest is done in a cave or mine below the spot on your map, the arrow leads to the way in,
+  through the passages and out again, and the tracker names the cave and where its entrance is. A pin you set on the map
+  marks the entrance too, until you are inside. This covers 69 caves and mines, from the Fargodeep Mine to the caves
+  under Sunnyglade ("Jump down the hole").
+- When you die, the target stays what it was until you are alive again, whatever happens around you. Only your own clicks
+  in the tracker's menu change it. As a ghost the arrow leads you back to your corpse, or to the door of the dungeon you
+  died in, and once you are alive again back to your target.
+- Elite quests: when the arrow turns to one while you are alone, a message across the screen says that it is time to
+  look for a group. The tracker names the other elite quests of your log in that zone, so one group does them all.
+- Clean up the quest log (right-click the tracker): the quests the guide makes no trip for any more, each with the
+  reason. One that has gone grey, or that you skipped, has a tick when nothing is done for it yet. What has progress,
+  came from a drop, waits for a very rare one or isn't in the guide is listed without a tick, so it stays unless you
+  say so. What you let go isn't offered again. Finished quests and those the guide comes back to aren't in the list at
+  all. With five free places or fewer in your log the guide asks whether the ticked ones may go. It never abandons
+  anything without a click of yours.
+- Quests beside your work: when an optional quest is done right where you are working, the gold Side line offers it while
+  you are there (The Cook in the Cage during The Second Rebellion, for one). Quests that hang on a rare drop are left out.
 - Options: right-click the minimap button, type /jlg options, or find it in the game's AddOns settings.
 - Minimap button: left-click shows or hides the tracker, Shift-click for the guide panel, right-click for Options. Drag it
   around the minimap.
@@ -103,7 +148,9 @@ QUEST AUTOMATION (all off until you turn it on in Options)
 - "Only automate quests in the story guide" (on by default) keeps it to the guide's quests.
 - Auto pick the best reward: takes the choice that's the biggest upgrade for your spec (the combat simulator for
   Enhancement Shaman, stat weights for every other spec), or the one that sells for most if nothing is an upgrade.
-- "Point out the best reward" (on by default) only marks it and names it in chat.
+- "Point out the best reward" (on by default) only puts a blue border around it and names it in chat.
+- "Turn on combat logging when I log in" does what typing `/combatlog` does, at every login. The game writes the file to
+  its Logs folder; the guide sends it nowhere, and nobody deletes it but you.
 - Hold Shift while talking to an NPC to skip automation for that conversation.
 
 SHARING
@@ -155,6 +202,10 @@ THE STORY GUIDE
   Each arc opens with a short, spoiler-light "story so far". The tracker's menu (Show) folds it away.
 - Chains of quests that share one name (Farren's Proof is three quests) are walked part by part: the first by
   its name, each later one with a note for taking it and a note for handing it in, which tick themselves.
+- The first time the guide leads you to a zone, a few spoiler-light words about it stand above the chapter's.
+- The guide asks before it leaves a storyline that still has something for you: Yes, No, Always Yes or Always No. Until
+  you answer, the arrow stays where it is. Whenever the target changes by itself, "New target: ..." shows across the
+  screen, and under the arrow's distance stands what to do there ("Talk to ...", "Turn in ...").
 - The tracker shows the current step with its quest's objectives, and the next few.
 - Quest levels and colours. Every quest shows its level in its difficulty colour ([~33] means estimated until you
   see the quest in your log or at the quest giver; the addon learns real levels as you play, for all characters).
@@ -164,8 +215,16 @@ THE STORY GUIDE
   * Dungeon quests are the exception: you may be sent to pick them up while orange or red, but the dungeon run itself
     is only suggested once you're within two levels of its range.
   * When choosing the next story arc, the guide prefers one whose quests are already green.
+- Zones above your level. The arrow leads you round zones that begin more than two levels above yours, and past no guards
+  of the other side, wherever there is a way round. A quest with no such way to it waits until you are high enough, and
+  the lists say why ("from level 46: the way leads through Felwood"). When every way out leads through one, the tracker
+  says so before you set out.
+  * Sometimes a dangerous road is worth it, such as the one through Stranglethorn Vale to the boat in Booty Bay. The guide
+    estimates how many deaths each way costs you at your level, and how much time those take. It leads you the dangerous
+    way only when that still saves three minutes and two deaths at most are likely. The tracker warns you before you set
+    out; right-click it to take the safe way. Options has a switch for it.
 - Level gaps are filled with quests, never grinding: first green/yellow quests from your other story routes, then
-  the dungeon for your level. If nothing fits, the tracker tells you the level the next quests turn yellow.
+  the dungeon for your level. If nothing fits, the tracker tells you the level at which the story goes on.
 - Dungeons. Every dungeon from Ragefire Chasm (13) to Stratholme has a chapter of its own: all of its quests for your
   side and class, the quests that lead up to them, and who takes them (data from ForeverDB.net; the list of quests was
   checked against the addon Dungeon Journal by Exehn). They give a lot of experience and gear, so the tracker has a gold
@@ -174,6 +233,38 @@ THE STORY GUIDE
   dungeon's own quests once you are inside. In the tracker's menu, Dungeons lists each one's quests and how many you
   have; from there you can follow a dungeon from its first lead-in to its last hand-in, or skip its quests. Both can be
   switched off in the options. A dungeon whose door is inside the other side's capital isn't offered.
+  * When a dungeon is ready for you, from two levels below its range and once you are high enough to be offered its
+    quests, the guide asks: "You are ready to complete ..."
+    while there is something to pick up or to unlock outside, orange and red quests too, and "You have all the quests
+    for ..." when you only have to go in. Of several dungeons the lowest comes first. Below the question stands which
+    quests are still open. A quest that needs a run of another dungeon first counts only once that run is done.
+  * Yes: the arrow leads to the quests without crossing the world twice, to the dungeon, and then from hand-in to
+    hand-in in the quickest order. Your story goes on where it was. No: the guide asks again at your next login,
+    until all of its quests are grey. After three No's in a row the other dungeons wait for your next login too, and
+    come first then.
+  * Quests that start inside a dungeon are a reason to go back: the guide asks once you can take them.
+  * A dungeon you follow yourself (right-click the tracker, Dungeons) leads first to everything that can be done
+    outside for its quests, the nearest first, and then to the run. After a run the arrow doesn't lead back in for a
+    quest that starts from a drop you didn't find: a message names it, and you can follow the dungeon again for it.
+    A quest that only leads to one of the dungeon's (Tran'rek leads to Scarab Shells) is taken along where you pass its
+    giver. Once you have the other quest the game no longer offers it, and the guide drops it.
+    It never leads to a quest the game doesn't offer at your level. When only such quests are left, a message names
+    the level, and the guide asks about the dungeon again when it is time.
+  * Once you have all its quests and the arrow turns to the dungeon, a message across the screen says that it is time to
+    look for a group, once a run. The tracker keeps a line with how many your group still needs until you are inside.
+  * One run isn't always enough. When all but some counting is done in there (7 of 10 artifacts), a message says so before
+    you leave. Outside, with your group still together, the guide asks whether you want to run it again now. Yes: the
+    arrow stays at the dungeon and the hand-ins wait. No: hand in what is finished and go on, and at your next login the
+    question names what is left ("Only ... is left for ...").
+  * Some of these quests are done in front of the dungeon, in the yard or the caves before its portal. They go with the
+    run: before you go in, and when you come out the arrow stays with them until they are finished, as long as your
+    group is there with you.
+- Keys and attunements. In the tracker's menu, Keys & Attunements lists the twelve keys to dungeons and raids: what each
+  opens, who needs it, its quests with how far you are, or who has it. You can follow a key's quests from there.
+  * The quests for the keys to the City of Dalaran and to Scholomance are a part of what those dungeons ask of you first.
+  * The quests for Onyxia's Lair have a question of their own from the level they fit (everyone in the raid needs the
+    Drakefire Amulet). It comes back at each login until you have the amulet, at level 60 too.
+  * A key that only opens a shortcut or a side door gets one line in the tracker while you are in that dungeon without it.
 - Quests you finished before installing the guide count as done: the guide knows the quest number of every quest in its
   routes (about 3,500) and asks the game which of them your character has completed.
 - Quests are told apart by those numbers, never by their names. Many chains have several parts with one name (Call of
@@ -203,16 +294,53 @@ AUTOMATIC DATA COLLECTION (nothing to do)
 
 TRAVEL: THE ARROW TAKES THE QUICKEST WAY
 - The guide times whole trips and takes the quickest: on foot over the roads, by the flight paths you know, by
-  boat, zeppelin, skycutter and the Deeprun Tram (never mage portals), in any combination.
+  boat, zeppelin, skycutter and the Deeprun Tram (never mage portals), in any combination. With a Goblin Transponder in
+  the bags, the Horde's transporter from Booty Bay to Gnomeregan counts too.
 - The label under the arrow says what to do now and next ("Flight path at Ironforge, fly to Menethil Harbor, then
   the boat to Theramore"). Point at the arrow for the whole trip, leg by leg, with about how many minutes each takes.
-- On foot to another zone it leads by way of places along the road, so round a mountain and not into it.
-- A quest with parts in several zones (Storm, Earth, and Fire has four, on two continents) is done in the order that
-  is quickest from where you are, up to the hand-in. The tracker shows where each part is, with a gold > at the
-  one the arrow leads to.
+- On foot it leads along the roads, in their middle, where creatures beside them would attack you, and straight across
+  the open ground where nothing does. It goes round mountains, walls, water and cliffs, through gates and over bridges. It
+  leads through water only where the way by land is much longer, all the more where creatures in it would attack you. In
+  the six big cities it leads along the streets, straight across a hall, up stairs and by the lifts. It takes you up to
+  Thunder Bluff only when there is something for you up there, else past it on the ground. Off the roads it goes
+  round creatures that are dangerous for you when the way round is short, and past no guards of the other side where there
+  is another way: at the Great Lift the Alliance takes the east elevator. The arrow turns little by little as you go. The
+  Badlands have no roads: there it leads over the open ground and round the mountains. Options has a switch for all of it
+  ("Lead round what is in the way").
+- In a zone whose highest level is below yours the arrow leads straight to your objective, on or off the road, through
+  creatures that are no danger to you. Mountains, walls, water and cliffs stay in the way as before, gates, passes and
+  bridges are used, and a city's streets too. Elites close to your level and the other side's guards it still goes round.
+- Under the distance stands about how long the way takes: the whole of it, with flights, ships and the wait for them.
+- A quest with several parts is done in the order that is quickest from where you are, up to the hand-in, in one zone or
+  in several (Storm, Earth, and Fire has four parts, on two continents). The tracker shows where each part is, with a
+  gold > at the one the arrow leads to.
+- New flight paths: when a flight path you don't know would shorten your next trips by more time than fetching it takes,
+  the arrow leads to its flight master first, and the tracker says how much it saves. It also stops at one who stands
+  right beside your way (15 seconds at most). It never leads you out of a zone while your next step is in it. Skip the
+  step to leave one out, or switch all of it off in Options.
+- What your quests want from a city: some quests ask for things that are crafted, sold or found in the auction house.
+  While you are in a capital city, the arrow leads to the auctioneer and the vendors there for what you lack for one of
+  the next five quests of your guide, and the tracker lists it with the numbers. It never leads you to a city for that.
+  What you buy at the auction house comes by mail, so the arrow leads to a mailbox next, once you have opened one in
+  that city. Skip the step to go on without it: the quest then waits in your log until you have it. All of it can be
+  switched off in Options.
+- Your Hearthstone, a Shaman's Astral Recall and the teleports of mages and druids count too. When one is ready and saves
+  enough (four minutes for the stone, one for a spell; for a Shaman with Astral Recall one for the stone too), the arrow
+  says so. Walk on without it and it shows the road again.
+  In a town where a home would save you at least four minutes more on the way ahead than the one you have, the arrow leads
+  to the innkeeper and says "Set your hearthstone at ... (or skip this step)". Right-click the tracker, Skip this step, to
+  leave it out: that inn isn't offered again while your home stays where it is.
+- Your trainer: near a flight master the guide asks whether to go and train when what you could learn saves you more time
+  than the way takes, and it leads to the trainer you reach the fastest. One that lies on your way gets a line in the
+  tracker instead. How much each skill is worth at your level comes from the guide's own combat simulators.
+- Learning to ride: at level 40, with 92 gold and honored with your own people, the guide asks whether you want to train
+  riding now, and says how much travel a mount saves your race and class on the way to 60. Yes: the arrow leads to your
+  riding trainer and through the quests that give your first mount, then back to what you were doing. No: it asks again
+  at your next login. Paladins and Warlocks are asked at 40 whatever they carry, since their class quest teaches riding
+  for free. Which of the first mounts to take is yours to say. Options has a switch for the question.
 - A place with one way in is entered through it: for someone in the City of Dalaran the arrow leads to the entrance
   (Alterac Mountains 20.2, 79) first, and on from there.
-- Walking distances, flights with the times players measured, and the ships are data from ForeverDB.net; where every
+- Walking distances, the map of where one can walk, flights with the times players measured, and the ships are data from ForeverDB.net; where every
   zone sits on its continent comes from the game's own map. Which flight paths you know it learns as you play:
   when you find a new one, and from the flight map. The game tells the old ones only at a flight master, so open
   the flight map once on each continent; the tracker reminds you when that could save a long walk.

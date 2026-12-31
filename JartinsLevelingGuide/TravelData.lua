@@ -11,230 +11,460 @@ ns.TravelData = {
   own = { ["Zephras Isle"] = 2521 },
   zones = {
     "Alterac Mountains", "Arathi Highlands", "Ashenvale", "Azshara", "Badlands", "Blasted Lands", "Burning Steppes", "Darkshore",
-    "Darnassus", "Desolace", "Dun Morogh", "Durotar", "Duskwood", "Dustwallow Marsh", "Eastern Plaguelands", "Elwynn Forest",
-    "Felwood", "Feralas", "Hillsbrad Foothills", "Ironforge", "Loch Modan", "Moonglade", "Mount Hyjal", "Mulgore",
-    "Orgrimmar", "Redridge Mountains", "Riverglades", "Searing Gorge", "Silithus", "Silverpine Forest", "Stonetalon Mountains", "Stormwind City",
-    "Stranglethorn Vale", "Swamp of Sorrows", "Tanaris", "Teldrassil", "The Barrens", "The Hinterlands", "Thousand Needles", "Thunder Bluff",
-    "Tirisfal Glades", "Un'Goro Crater", "Undercity", "Western Plaguelands", "Westfall", "Wetlands", "Winterspring", "Zephras Isle", },
+    "Darnassus", "Deadwind Pass", "Desolace", "Dun Morogh", "Durotar", "Duskwood", "Dustwallow Marsh", "Eastern Plaguelands",
+    "Elwynn Forest", "Felwood", "Feralas", "Hillsbrad Foothills", "Ironforge", "Loch Modan", "Moonglade", "Mount Hyjal",
+    "Mulgore", "Orgrimmar", "Redridge Mountains", "Riverglades", "Searing Gorge", "Shen'dralas", "Silithus", "Silverpine Forest",
+    "Stonetalon Mountains", "Stormwind City", "Stranglethorn Vale", "Swamp of Sorrows", "Tanaris", "Teldrassil", "The Barrens", "The Hinterlands",
+    "Thousand Needles", "Thunder Bluff", "Tirisfal Glades", "Un'Goro Crater", "Undercity", "Western Plaguelands", "Westfall", "Wetlands",
+    "Winterspring", "Zephras Isle", },
   -- the places the ways run between, numbered in this order: kind (f flight master, l dock, lift, tram or portal,
-  -- q town or quest hub) | side (A, H, B both) | continent map | x | y (percent of that map) | number in zones, 0:
-  -- none | name | for a flight master: the flight path's name on the flight map | and its number (the client's nodeID)
-  hubs = "f|A|1415|44.09|69.46|32|Stormwind|Stormwind, Elwynn|2;f|A|1415|42.51|77.11|45|Sentinel Hill|Sentinel Hill, Westfall|4;" ..
-    "f|A|1415|51.79|72|26|Lakeshire|Lakeshire, Redridge|5;f|A|1415|48.74|52.37|20|Ironforge|Ironforge, Dun Morogh|6;" ..
-    "f|A|1415|47.68|47.98|46|Menethil Harbor|Menethil Harbor, Wetlands|7;f|A|1415|53.78|54.92|21|Thelsamar|Thelsamar, Loch Modan|8;" ..
-    "f|H|1415|41.09|29.78|30|The Sepulcher|The Sepulcher, Silverpine Forest|10;f|H|1415|44.69|25.13|43|Undercity|Undercity, Tirisfal|11;" ..
-    "f|A|1415|49.04|76.63|13|Darkshire|Darkshire, Duskwood|12;f|H|1415|47.9|31.82|19|Tarren Mill|Tarren Mill, Hillsbrad|13;" ..
-    "f|A|1415|46.92|34.85|19|Southshore|Southshore, Hillsbrad|14;f|A|1415|52.6|37.1|2|Refuge Pointe|Refuge Pointe, Arathi|16;" ..
-    "f|H|1415|55.39|35.72|2|Hammerfall|Hammerfall, Arathi|17;f|H|1415|44.01|93.37|33|Booty Bay|Booty Bay, Stranglethorn|18;" ..
-    "f|A|1415|44.14|93.49|33|Booty Bay|Booty Bay, Stranglethorn|19;f|H|1415|45.04|84.72|33|Grom'gol|Grom'gol, Stranglethorn|20;" ..
-    "f|H|1415|51.65|60.09|5|Kargath|Kargath, Badlands|21;f|H|1414|46.3|57.05|40|Thunder Bluff|Thunder Bluff, Mulgore|22;" ..
-    "f|H|1414|58.1|45.34|25|Orgrimmar|Orgrimmar, Durotar|23;f|H|1414|53.43|53.97|37|Crossroads|Crossroads, The Barrens|25;" ..
-    "f|A|1414|44.86|26.33|8|Auberdine|Auberdine, Darkshore|26;f|A|1414|44.09|16.94|36|Rut'theran Village|Rut'theran Village, Teldrassil|27;" ..
-    "f|A|1414|47.16|40.65|3|Astranaar|Astranaar, Ashenvale|28;f|H|1414|43.55|48.23|31|Sun Rock Retreat|Sun Rock Retreat, Stonetalon Mountains|29;" ..
-    "f|H|1414|52.94|74.22|39|Freewind Post|Freewind Post, Thousand Needles|30;f|A|1414|48.49|70.48|18|Thalanaar|Thalanaar, Feralas|31;" ..
-    "f|A|1414|58.65|67.77|14|Theramore|Theramore, Dustwallow Marsh|32;f|A|1414|42.41|41.25|31|Stonetalon Peak|Stonetalon Peak, Stonetalon Mountains|33;" ..
-    "f|A|1414|42.77|51.61|10|Nijel's Point|Nijel's Point, Desolace|37;f|H|1414|37.51|59.38|10|Shadowprey Village|Shadowprey Village, Desolace|38;" ..
-    "f|A|1414|56.53|81.62|35|Gadgetzan|Gadgetzan, Tanaris|39;f|H|1414|56.65|80.91|35|Gadgetzan|Gadgetzan, Tanaris|40;" ..
-    "f|A|1414|37.3|70|18|Feathermoon|Feathermoon, Feralas|41;f|H|1414|45.84|70.19|18|Camp Mojache|Camp Mojache, Feralas|42;" ..
-    "f|A|1415|51.14|30.61|38|Aerie Peak|Aerie Peak, The Hinterlands|43;f|H|1414|58.31|37.25|4|Valormok|Valormok, Azshara|44;" ..
-    "f|A|1415|55.22|79.17|6|Nethergarde Keep|Nethergarde Keep, Blasted Lands|45;f|H|1414|47.29|31.51|17|Bloodvenom Post|Bloodvenom Post, Felwood|48;" ..
-    "f|A|1414|53.14|21.77|22|Moonglade|Moonglade|49;f|A|1414|59.26|24.46|47|Everlook|Everlook, Winterspring|52;" ..
-    "f|H|1414|58.91|24.4|47|Everlook|Everlook, Winterspring|53;f|H|1414|54.1|65|14|Brackenwall Village|Brackenwall Village, Dustwallow Marsh|55;" ..
-    "f|H|1415|54.77|76.38|34|Stonard|Stonard, Swamp of Sorrows|56;f|H|1414|43.67|38.42|3|Zoram'gar Outpost|Zoram'gar Outpost, Ashenvale|58;" ..
-    "f|H|1414|53.24|42.79|3|Splintertree Post|Splintertree Post, Ashenvale|61;f|A|1414|52.91|20.41|22|Nighthaven|Nighthaven, Moonglade|62;" ..
-    "f|H|1414|52.91|20.43|22|Nighthaven|Nighthaven, Moonglade|63;f|A|1414|56.92|41.08|4|Talrendis Point|Talrendis Point, Azshara|64;" ..
-    "f|A|1414|51.67|26.88|17|Talonbranch Glade|Talonbranch Glade, Felwood|65;f|A|1415|49.52|27.85|44|Chillwind Camp|Chillwind Camp, Western Plaguelands|66;" ..
-    "f|A|1415|60.63|22.14|15|Light's Hope Chapel|Light's Hope Chapel, Eastern Plaguelands|67;" ..
-    "f|H|1415|60.47|21.9|15|Light's Hope Chapel|Light's Hope Chapel, Eastern Plaguelands|68;f|H|1414|52.15|21.72|22|Moonglade|Moonglade|69;" ..
+  -- q town or quest hub, p a pass: where one walks from one zone into the next) | side (A, H, B both) | continent map | x | y (percent of that map) | number in zones, 0:
+  -- none | name | for a flight master: the flight path's name on the flight map | and its number (the client's nodeID). For a pass:
+  -- the numbers of its two zones and no name
+  hubs = "f|A|1415|44.09|69.46|34|Stormwind|Stormwind, Elwynn|2;f|A|1415|42.51|77.11|47|Sentinel Hill|Sentinel Hill, Westfall|4;" ..
+    "f|A|1415|51.79|72|27|Lakeshire|Lakeshire, Redridge|5;f|A|1415|48.74|52.37|21|Ironforge|Ironforge, Dun Morogh|6;" ..
+    "f|A|1415|47.68|47.98|48|Menethil Harbor|Menethil Harbor, Wetlands|7;f|A|1415|53.78|54.92|22|Thelsamar|Thelsamar, Loch Modan|8;" ..
+    "f|H|1415|41.09|29.78|32|The Sepulcher|The Sepulcher, Silverpine Forest|10;f|H|1415|44.69|25.13|45|Undercity|Undercity, Tirisfal|11;" ..
+    "f|A|1415|49.04|76.63|14|Darkshire|Darkshire, Duskwood|12;f|H|1415|47.9|31.82|20|Tarren Mill|Tarren Mill, Hillsbrad|13;" ..
+    "f|A|1415|46.92|34.85|20|Southshore|Southshore, Hillsbrad|14;f|A|1415|52.6|37.1|2|Refuge Pointe|Refuge Pointe, Arathi|16;" ..
+    "f|H|1415|55.39|35.72|2|Hammerfall|Hammerfall, Arathi|17;f|H|1415|44.01|93.37|35|Booty Bay|Booty Bay, Stranglethorn|18;" ..
+    "f|A|1415|44.14|93.49|35|Booty Bay|Booty Bay, Stranglethorn|19;f|H|1415|45.04|84.72|35|Grom'gol|Grom'gol, Stranglethorn|20;" ..
+    "f|H|1415|51.65|60.09|5|Kargath|Kargath, Badlands|21;f|H|1414|46.3|57.05|42|Thunder Bluff|Thunder Bluff, Mulgore|22;" ..
+    "f|H|1414|58.1|45.34|26|Orgrimmar|Orgrimmar, Durotar|23;f|H|1414|53.43|53.97|39|Crossroads|Crossroads, The Barrens|25;" ..
+    "f|A|1414|44.86|26.33|8|Auberdine|Auberdine, Darkshore|26;f|A|1414|44.09|16.94|38|Rut'theran Village|Rut'theran Village, Teldrassil|27;" ..
+    "f|A|1414|47.16|40.65|3|Astranaar|Astranaar, Ashenvale|28;f|H|1414|43.55|48.23|33|Sun Rock Retreat|Sun Rock Retreat, Stonetalon Mountains|29;" ..
+    "f|H|1414|52.94|74.22|41|Freewind Post|Freewind Post, Thousand Needles|30;f|A|1414|48.49|70.48|19|Thalanaar|Thalanaar, Feralas|31;" ..
+    "f|A|1414|58.65|67.77|15|Theramore|Theramore, Dustwallow Marsh|32;f|A|1414|42.41|41.25|33|Stonetalon Peak|Stonetalon Peak, Stonetalon Mountains|33;" ..
+    "f|A|1414|42.77|51.61|11|Nijel's Point|Nijel's Point, Desolace|37;f|H|1414|37.51|59.38|11|Shadowprey Village|Shadowprey Village, Desolace|38;" ..
+    "f|A|1414|56.53|81.62|37|Gadgetzan|Gadgetzan, Tanaris|39;f|H|1414|56.65|80.91|37|Gadgetzan|Gadgetzan, Tanaris|40;" ..
+    "f|A|1414|37.3|70|19|Feathermoon|Feathermoon, Feralas|41;f|H|1414|45.84|70.19|19|Camp Mojache|Camp Mojache, Feralas|42;" ..
+    "f|A|1415|51.14|30.61|40|Aerie Peak|Aerie Peak, The Hinterlands|43;f|H|1414|58.31|37.25|4|Valormok|Valormok, Azshara|44;" ..
+    "f|A|1415|55.22|79.17|6|Nethergarde Keep|Nethergarde Keep, Blasted Lands|45;f|H|1414|47.29|31.51|18|Bloodvenom Post|Bloodvenom Post, Felwood|48;" ..
+    "f|A|1414|53.14|21.77|23|Moonglade|Moonglade|49;f|A|1414|59.26|24.46|49|Everlook|Everlook, Winterspring|52;" ..
+    "f|H|1414|58.91|24.4|49|Everlook|Everlook, Winterspring|53;f|H|1414|54.1|65|15|Brackenwall Village|Brackenwall Village, Dustwallow Marsh|55;" ..
+    "f|H|1415|54.77|76.38|36|Stonard|Stonard, Swamp of Sorrows|56;f|H|1414|43.67|38.42|3|Zoram'gar Outpost|Zoram'gar Outpost, Ashenvale|58;" ..
+    "f|H|1414|53.24|42.79|3|Splintertree Post|Splintertree Post, Ashenvale|61;f|A|1414|52.91|20.41|23|Nighthaven|Nighthaven, Moonglade|62;" ..
+    "f|H|1414|52.91|20.43|23|Nighthaven|Nighthaven, Moonglade|63;f|A|1414|56.92|41.08|4|Talrendis Point|Talrendis Point, Azshara|64;" ..
+    "f|A|1414|51.67|26.88|18|Talonbranch Glade|Talonbranch Glade, Felwood|65;f|A|1415|49.52|27.85|46|Chillwind Camp|Chillwind Camp, Western Plaguelands|66;" ..
+    "f|A|1415|60.63|22.14|16|Light's Hope Chapel|Light's Hope Chapel, Eastern Plaguelands|67;" ..
+    "f|H|1415|60.47|21.9|16|Light's Hope Chapel|Light's Hope Chapel, Eastern Plaguelands|68;f|H|1414|52.15|21.72|23|Moonglade|Moonglade|69;" ..
     "f|H|1415|51.67|63.8|7|Flame Crest|Flame Crest, Burning Steppes|70;f|A|1415|53.23|67.46|7|Morgan's Vigil|Morgan's Vigil, Burning Steppes|71;" ..
-    "f|H|1414|44.1|79.94|29|Cenarion Hold|Cenarion Hold, Silithus|72;f|A|1414|44.28|79.74|29|Cenarion Hold|Cenarion Hold, Silithus|73;" ..
-    "f|A|1415|48.77|59.74|28|Thorium Point|Thorium Point, Searing Gorge|74;f|H|1415|48.58|59.75|28|Thorium Point|Thorium Point, Searing Gorge|75;" ..
-    "f|H|1415|58.87|34.53|38|Revantusk Village|Revantusk Village, The Hinterlands|76;f|H|1414|51.49|61.88|37|Camp Taurajo|Camp Taurajo, The Barrens|77;" ..
-    "f|B|1414|49.48|77.09|42|Marshal's Refuge|Marshal's Refuge, Un'Goro Crater|79;f|B|1414|56.63|55.82|37|Ratchet|Ratchet, The Barrens|80;" ..
-    "f|B|1415|54.12|19.04|15|Plaguewood Tower|Plaguewood Tower, Eastern Plaguelands|84;" ..
-    "f|B|1415|57.63|18.57|15|Northpass Tower|Northpass Tower, Eastern Plaguelands|85;" ..
-    "f|B|1415|58.93|21.17|15|Eastwall Tower|Eastwall Tower, Eastern Plaguelands|86;" ..
-    "f|B|1415|55.85|23.9|15|Crown Guard Tower|Crown Guard Tower, Eastern Plaguelands|87;" ..
-    "f|B|1414|55.36|30.64|23|Summit of Eternity|Summit of Eternity, Mount Hyjal|559;f|H|1415|59.04|65.58|27|Rog'mar|Rog'mar, Riverglades|3203;" ..
-    "f|B|1414|54.08|34.27|23|Tainted Foothills|Tainted Foothills, Mount Hyjal|3242;" ..
-    "f|H|1415|61.72|66.58|27|Powderfuse Port|Powderfuse Port, Riverglades|3274;f|A|1415|61.41|66.68|27|Powderfuse Port|Powderfuse Port, Riverglades|3275;" ..
-    "f|A|1415|59.18|70.61|27|Farholde Keep|Farholde Keep, Riverglades|3276;l|A|1415|47.12|48.46|46|Menethil Harbor;l|A|1414|59.26|68.54|14|Theramore;" ..
-    "l|A|1415|47.09|47.63|46|Menethil Harbor;l|A|1414|44.14|26.07|8|Auberdine;l|A|1414|44.31|25.29|8|Auberdine;l|A|1414|43.59|17.39|36|Rut'theran Village;" ..
-    "l|B|1415|43.8|92.66|33|Booty Bay;l|B|1414|56.81|56.27|37|Ratchet;l|H|1414|59.01|46.79|12|Orgrimmar;l|H|1415|44.69|22.98|41|Brill;" ..
-    "l|H|1414|59.01|46.67|12|Orgrimmar;l|H|1415|44.86|84.81|33|Grom'gol;l|H|1415|44.88|84.76|33|Grom'gol;l|H|1415|44.74|23.01|41|Brill;" ..
-    "l|A|1414|37.45|69.31|18|Feathermoon Stronghold;l|A|1414|39.73|69.89|18|the Feralas coast;l|A|1415|41.63|68.7|32|Stormwind;" ..
-    "l|A|1414|43.82|25.48|8|Auberdine;l|B|1414|59.83|80.43|35|Steamwheedle Port;l|B|1415|61.93|66.9|27|Powderfuse Port;l|B|1415|44.25|29.55|1|Dalaran;" ..
-    "l|B|2521|65.75|83.56|48|Valanaar;l|B|1414|45.37|55.4|24|Thunder Bluff;l|B|2521|57.84|79.74|48|Valanaar;l|B|1415|47.03|36.52|19|Southshore;" ..
-    "l|B|1414|44.14|26.07|0|Boat between Auberdine and Southshore;l|B|1414|45.87|57.46|0|Thunder Bluff lift (east);" ..
-    "l|B|1414|46.08|57.37|0|Thunder Bluff lift (east);l|B|1414|46.79|56.58|0|Thunder Bluff lift (south);l|B|1414|46.52|56.62|0|Thunder Bluff lift (south);" ..
-    "l|B|1414|51.4|71.34|0|The Great Lift (The Barrens - Thousand Needles);l|B|1414|51.36|71.17|0|The Great Lift (The Barrens - Thousand Needles);" ..
-    "l|B|1414|53.26|74.1|0|Freewind Post lift;l|B|1414|53.14|74.13|0|Freewind Post lift;l|B|1415|48.88|61.24|0|Searing Gorge scaffold lift;" ..
-    "l|B|1415|48.88|61.19|0|Searing Gorge scaffold lift;l|A|1415|43.98|67.39|32|Stormwind;l|A|1415|49.22|52.45|20|Ironforge;" ..
-    "l|A|1414|43.74|16.31|36|Rut'theran Village;l|A|1414|39.23|11.63|9|Darnassus;q|B|1415|49.99|31.82|1|Ravenholdt Manor;" ..
-    "q|A|1415|52.63|37.26|2|Refuge Pointe;q|B|1415|51.26|40.72|2|Faldir's Cove;q|B|1415|50.88|38.48|2|Stromgarde Keep;q|A|1415|54.06|37.9|2|Go'Shek Farm;" ..
-    "q|B|1415|54.03|35.21|2|Arathi Highlands (60, 28);q|H|1415|55.54|36.03|2|Hammerfall;q|B|1415|53.19|60.08|5|The Dustbowl;" ..
-    "q|A|1415|55.16|59.98|5|Badlands (54, 43);q|B|1415|54.36|60.65|5|Valley of Fangs;q|B|1415|54.99|62.34|5|Agmond's End;q|H|1415|51.66|60.19|5|Kargath;" ..
-    "q|B|1415|53.8|78.2|6|Dreadmaul Hold;q|B|1415|55.26|78.69|6|Nethergarde Keep;q|B|1415|53.92|80.22|6|Blasted Lands (52, 36);" ..
-    "q|A|1415|53.26|67.51|7|Morgan's Vigil;q|B|1415|51.65|63.79|7|Flame Crest;q|A|1415|46.98|55.62|11|Kharanos;q|A|1415|44.52|58.3|11|Anvilmar;" ..
-    "q|A|1415|44.56|54.72|11|Brewnall Village;q|A|1415|48.41|54.62|11|Steelgrill's Depot;q|A|1415|48.79|76.79|13|Darkshire;" ..
-    "q|A|1415|43.69|75.85|13|The Hushed Bank;q|A|1415|45.23|75.64|13|Raven Hill Cemetery;q|H|1415|49.82|75.96|13|Beggar's Haunt;" ..
-    "q|B|1415|60.59|22.12|15|Light's Hope Chapel;q|B|1415|52.49|20.42|15|Thondroril River;q|B|1415|55.68|25.62|15|Darrowshire;" ..
-    "q|A|1415|57.55|18.05|15|Northpass Tower;q|H|1415|54.59|23.84|15|The Marris Stead;q|A|1415|45.36|72.14|16|Goldshire;" ..
-    "q|A|1415|45.91|69.75|16|Northshire Abbey;q|A|1415|49.11|72.17|16|Eastvale Logging Camp;q|A|1415|47.49|72.62|16|Tower of Azora;" ..
-    "q|A|1415|48.38|72.77|16|Elwynn Forest (74, 72);q|A|1415|47.02|35.3|19|Southshore;q|H|1415|48.09|31.96|19|Tarren Mill;q|A|1415|48.84|52.3|20|Ironforge;" ..
-    "q|A|1415|49.16|51.56|20|Ironforge (75, 12);q|A|1415|48.29|51.38|20|Ironforge (36, 4);q|A|1415|49.08|53.41|20|Ironforge (71, 94);" ..
-    "q|A|1415|53.98|54.73|21|Thelsamar;q|A|1415|57.53|55.97|21|The Farstrider Lodge;q|A|1415|54.72|52.02|21|Stonewrought Dam;" ..
-    "q|A|1415|52.96|56.79|21|Valley of Kings;q|A|1415|56.27|56.08|21|Ironband's Excavation Site;q|A|1415|51.83|71.28|26|Lakeshire;" ..
-    "q|A|1415|50.87|72.76|26|Three Corners;q|B|1415|59.62|70.71|27|Farholde Keep;q|B|1415|59.08|65.71|27|Rog'mar;q|B|1415|61.77|66.64|27|Powderfuse Port;" ..
-    "q|B|1415|59.87|62.31|27|Bolder'ok;q|B|1415|57.4|65.91|27|Sunnyglade;q|B|1415|48.82|59.61|28|Thorium Point;q|A|1415|50.53|61.76|28|Grimesilt Dig Site;" ..
-    "q|H|1415|40.83|29.6|30|The Sepulcher;q|H|1415|42.03|26.23|30|Ivar's Patch;q|H|1415|43.48|27.5|30|Fenris Isle;q|A|1415|44.07|69.47|32|Stormwind;" ..
-    "q|A|1415|44.51|67.79|32|Stormwind City (80, 38);q|A|1415|43.17|70.16|32|Stormwind City (53, 86);q|A|1415|43.39|68.27|32|Stormwind City (57, 48);" ..
-    "q|A|1415|42.67|69.46|32|Stormwind City (43, 72);q|B|1415|44|93.26|33|Booty Bay;q|B|1415|45.6|81.33|33|Altar of the Blood Loa;" ..
-    "q|A|1415|46.03|80.03|33|Rebel Camp;q|A|1415|47.18|80.86|33|Kurzen's Compound;q|H|1415|44.98|84.45|33|Grom'gol Base Camp;" ..
-    "q|B|1415|54|77.12|34|Swamp of Sorrows (34, 66);q|A|1415|53.41|76.35|34|Swamp of Sorrows (25, 54);q|B|1415|53.47|74.87|34|The Harborage;" ..
-    "q|H|1415|54.88|76.41|34|Stonard;q|H|1415|57.22|78.06|34|Misty Reed Post;q|H|1415|53.22|76.1|34|Splinterspear Junction;" ..
-    "q|A|1415|51.23|30.69|38|Aerie Peak;q|H|1415|58.58|34.26|38|Revantusk Village;q|H|1415|52.85|30.87|38|Shindigger's Camp;q|H|1415|44.48|22.18|41|Brill;" ..
-    "q|H|1415|47.53|24.36|41|The Bulwark;q|H|1415|40.83|23.98|41|Deathknell;q|H|1415|39.64|21.28|41|Bandarion Keep;q|H|1415|45.25|23.19|41|The Undercity;" ..
-    "q|H|1415|44.57|25.32|43|Undercity;q|H|1415|44.93|24.61|43|Ruins of Lordaeron;q|H|1415|44.51|26.33|43|Lordamere Lake;" ..
-    "q|A|1415|49.5|27.73|44|Chillwind Camp;q|B|1415|49.1|25.63|44|Ruins of Andorhal;q|B|1415|49|24.21|44|Felstone Field;" ..
-    "q|B|1415|50.83|25.38|44|The Writhing Haunt;q|B|1415|50.11|23.67|44|Dalson's Tears;q|H|1415|50.48|26.98|44|Uther's Tomb;" ..
-    "q|A|1415|42.42|76.6|45|Sentinel Hill;q|A|1415|41.33|79.85|45|The Dagger Hills;q|A|1415|42.45|74.98|45|Saldean's Farm;" ..
-    "q|A|1415|42.85|73.8|45|The Jansen Stead;q|A|1415|39.88|80.42|45|Westfall Lighthouse;q|A|1415|47.72|47.77|46|Menethil Harbor;" ..
-    "q|A|1415|51.12|47.11|46|Excavation Site: Wetlands;q|B|1415|52.37|45.92|46|Wetlands (49, 42);q|A|1415|52.44|43.12|46|Dun Modr;" ..
-    "q|A|1415|53.18|45.72|46|The Green Belt;q|A|1414|47.49|40.9|3|Astranaar;q|A|1414|45.86|39.19|3|Maestra's Post;q|A|1414|50.14|40.38|3|Moonwell;" ..
+    "f|H|1414|44.1|79.94|31|Cenarion Hold|Cenarion Hold, Silithus|72;f|A|1414|44.28|79.74|31|Cenarion Hold|Cenarion Hold, Silithus|73;" ..
+    "f|A|1415|48.77|59.74|29|Thorium Point|Thorium Point, Searing Gorge|74;f|H|1415|48.58|59.75|29|Thorium Point|Thorium Point, Searing Gorge|75;" ..
+    "f|H|1415|58.87|34.53|40|Revantusk Village|Revantusk Village, The Hinterlands|76;f|H|1414|51.49|61.88|39|Camp Taurajo|Camp Taurajo, The Barrens|77;" ..
+    "f|B|1414|49.48|77.09|44|Marshal's Refuge|Marshal's Refuge, Un'Goro Crater|79;f|B|1414|56.63|55.82|39|Ratchet|Ratchet, The Barrens|80;" ..
+    "f|B|1415|54.12|19.04|16|Plaguewood Tower|Plaguewood Tower, Eastern Plaguelands|84;" ..
+    "f|B|1415|57.63|18.57|16|Northpass Tower|Northpass Tower, Eastern Plaguelands|85;" ..
+    "f|B|1415|58.93|21.17|16|Eastwall Tower|Eastwall Tower, Eastern Plaguelands|86;" ..
+    "f|B|1415|55.85|23.9|16|Crown Guard Tower|Crown Guard Tower, Eastern Plaguelands|87;" ..
+    "f|B|1414|55.36|30.64|24|Summit of Eternity|Summit of Eternity, Mount Hyjal|559;f|H|1415|59.04|65.58|28|Rog'mar|Rog'mar, Riverglades|3203;" ..
+    "f|B|1414|54.08|34.27|24|Tainted Foothills|Tainted Foothills, Mount Hyjal|3242;f|A|1415|59.18|70.61|28|Farholde Keep|Farholde Keep, Riverglades|3276;" ..
+    "l|A|1415|47.12|48.46|48|Menethil Harbor;l|A|1414|59.26|68.54|15|Theramore;l|A|1415|47.09|47.63|48|Menethil Harbor;l|A|1414|44.14|26.07|8|Auberdine;" ..
+    "l|A|1414|44.31|25.29|8|Auberdine;l|A|1414|43.59|17.39|38|Rut'theran Village;l|B|1415|43.8|92.66|35|Booty Bay;l|B|1414|56.81|56.27|39|Ratchet;" ..
+    "l|H|1414|59.01|46.79|13|Orgrimmar;l|H|1415|44.69|22.98|43|Brill;l|H|1414|59.01|46.67|13|Orgrimmar;l|H|1415|44.86|84.81|35|Grom'gol;" ..
+    "l|H|1415|44.88|84.76|35|Grom'gol;l|H|1415|44.74|23.01|43|Brill;l|A|1414|37.45|69.31|19|Feathermoon Stronghold;" ..
+    "l|A|1414|39.73|69.89|19|the Feralas coast;l|A|1415|41.63|68.7|34|Stormwind;l|A|1414|43.82|25.48|8|Auberdine;l|B|1414|59.83|80.43|37|Steamwheedle Port;" ..
+    "l|B|1415|61.93|66.9|28|Powderfuse Port;l|B|1415|44.25|29.55|1|Dalaran;l|B|2521|65.75|83.56|50|Valanaar;l|B|1414|45.37|55.4|25|Thunder Bluff;" ..
+    "l|B|2521|57.84|79.74|50|Valanaar;l|B|1415|47.03|36.52|20|Southshore;l|B|1414|44.14|26.07|0|Boat between Auberdine and Southshore;" ..
+    "l|B|1414|45.87|57.46|0|Thunder Bluff lift (east);l|B|1414|46.08|57.37|0|Thunder Bluff lift (east);l|B|1414|46.79|56.58|0|Thunder Bluff lift (south);" ..
+    "l|B|1414|46.52|56.62|0|Thunder Bluff lift (south);l|B|1414|51.4|71.34|0|The Great Lift (The Barrens - Thousand Needles);" ..
+    "l|B|1414|51.36|71.17|0|The Great Lift (The Barrens - Thousand Needles);l|B|1414|53.26|74.1|0|Freewind Post lift;" ..
+    "l|B|1414|53.14|74.13|0|Freewind Post lift;l|B|1415|48.88|61.24|0|Searing Gorge scaffold lift;l|B|1415|48.88|61.19|0|Searing Gorge scaffold lift;" ..
+    "l|A|1415|43.98|67.39|34|Stormwind;l|A|1415|49.22|52.45|21|Ironforge;l|A|1414|43.74|16.31|38|Rut'theran Village;l|A|1414|39.23|11.63|9|Darnassus;" ..
+    "q|B|1415|49.99|31.82|1|Ravenholdt Manor;q|A|1415|52.63|37.26|2|Refuge Pointe;q|B|1415|51.26|40.72|2|Faldir's Cove;" ..
+    "q|B|1415|50.88|38.48|2|Stromgarde Keep;q|A|1415|54.06|37.9|2|Go'Shek Farm;q|B|1415|54.03|35.21|2|Arathi Highlands (60, 28);" ..
+    "q|H|1415|55.54|36.03|2|Hammerfall;q|B|1415|53.19|60.08|5|The Dustbowl;q|A|1415|55.16|59.98|5|Badlands (54, 43);q|B|1415|54.36|60.65|5|Valley of Fangs;" ..
+    "q|B|1415|54.99|62.34|5|Agmond's End;q|H|1415|51.66|60.19|5|Kargath;q|B|1415|53.8|78.2|6|Dreadmaul Hold;q|B|1415|55.26|78.69|6|Nethergarde Keep;" ..
+    "q|B|1415|53.92|80.22|6|Blasted Lands (52, 36);q|A|1415|53.26|67.51|7|Morgan's Vigil;q|B|1415|51.65|63.79|7|Flame Crest;" ..
+    "q|A|1415|46.98|55.62|12|Kharanos;q|A|1415|44.52|58.3|12|Anvilmar;q|A|1415|44.56|54.72|12|Brewnall Village;q|A|1415|48.41|54.62|12|Steelgrill's Depot;" ..
+    "q|A|1415|48.79|76.79|14|Darkshire;q|A|1415|43.69|75.85|14|The Hushed Bank;q|A|1415|45.23|75.64|14|Raven Hill Cemetery;" ..
+    "q|H|1415|49.82|75.96|14|Beggar's Haunt;q|B|1415|60.59|22.12|16|Light's Hope Chapel;q|B|1415|52.49|20.42|16|Thondroril River;" ..
+    "q|B|1415|55.68|25.62|16|Darrowshire;q|A|1415|57.55|18.05|16|Northpass Tower;q|H|1415|54.59|23.84|16|The Marris Stead;" ..
+    "q|A|1415|45.36|72.14|17|Goldshire;q|A|1415|45.91|69.75|17|Northshire Abbey;q|A|1415|49.11|72.17|17|Eastvale Logging Camp;" ..
+    "q|A|1415|47.49|72.62|17|Tower of Azora;q|A|1415|48.38|72.77|17|Elwynn Forest (74, 72);q|A|1415|47.02|35.3|20|Southshore;" ..
+    "q|H|1415|48.09|31.96|20|Tarren Mill;q|A|1415|48.84|52.3|21|Ironforge;q|A|1415|49.16|51.56|21|Ironforge (75, 12);" ..
+    "q|A|1415|48.29|51.38|21|Ironforge (36, 4);q|A|1415|49.08|53.41|21|Ironforge (71, 94);q|A|1415|53.98|54.73|22|Thelsamar;" ..
+    "q|A|1415|57.53|55.97|22|The Farstrider Lodge;q|A|1415|54.72|52.02|22|Stonewrought Dam;q|A|1415|52.96|56.79|22|Valley of Kings;" ..
+    "q|A|1415|56.27|56.08|22|Ironband's Excavation Site;q|A|1415|51.83|71.28|27|Lakeshire;q|A|1415|50.87|72.76|27|Three Corners;" ..
+    "q|B|1415|59.62|70.71|28|Farholde Keep;q|B|1415|59.08|65.71|28|Rog'mar;q|B|1415|61.77|66.64|28|Powderfuse Port;q|B|1415|59.87|62.31|28|Bolder'ok;" ..
+    "q|B|1415|57.4|65.91|28|Sunnyglade;q|B|1415|48.82|59.61|29|Thorium Point;q|A|1415|50.53|61.76|29|Grimesilt Dig Site;" ..
+    "q|H|1415|40.83|29.6|32|The Sepulcher;q|H|1415|42.03|26.23|32|Ivar's Patch;q|H|1415|43.48|27.5|32|Fenris Isle;q|A|1415|44.07|69.47|34|Stormwind;" ..
+    "q|A|1415|44.51|67.79|34|Stormwind City (80, 38);q|A|1415|43.17|70.16|34|Stormwind City (53, 86);q|A|1415|43.39|68.27|34|Stormwind City (57, 48);" ..
+    "q|A|1415|42.67|69.46|34|Stormwind City (43, 72);q|B|1415|44|93.26|35|Booty Bay;q|B|1415|45.6|81.33|35|Altar of the Blood Loa;" ..
+    "q|A|1415|46.03|80.03|35|Rebel Camp;q|A|1415|47.18|80.86|35|Kurzen's Compound;q|H|1415|44.98|84.45|35|Grom'gol Base Camp;" ..
+    "q|B|1415|54|77.12|36|Swamp of Sorrows (34, 66);q|A|1415|53.41|76.35|36|Swamp of Sorrows (25, 54);q|B|1415|53.47|74.87|36|The Harborage;" ..
+    "q|H|1415|54.88|76.41|36|Stonard;q|H|1415|57.22|78.06|36|Misty Reed Post;q|H|1415|53.22|76.1|36|Splinterspear Junction;" ..
+    "q|A|1415|51.23|30.69|40|Aerie Peak;q|H|1415|58.58|34.26|40|Revantusk Village;q|H|1415|52.85|30.87|40|Shindigger's Camp;q|H|1415|44.48|22.18|43|Brill;" ..
+    "q|H|1415|47.53|24.36|43|The Bulwark;q|H|1415|40.83|23.98|43|Deathknell;q|H|1415|39.64|21.28|43|Bandarion Keep;q|H|1415|45.25|23.19|43|The Undercity;" ..
+    "q|H|1415|44.57|25.32|45|Undercity;q|H|1415|44.93|24.61|45|Ruins of Lordaeron;q|H|1415|44.51|26.33|45|Lordamere Lake;" ..
+    "q|A|1415|49.5|27.73|46|Chillwind Camp;q|B|1415|49.1|25.63|46|Ruins of Andorhal;q|B|1415|49|24.21|46|Felstone Field;" ..
+    "q|B|1415|50.83|25.38|46|The Writhing Haunt;q|B|1415|50.11|23.67|46|Dalson's Tears;q|H|1415|50.48|26.98|46|Uther's Tomb;" ..
+    "q|A|1415|42.42|76.6|47|Sentinel Hill;q|A|1415|41.33|79.85|47|The Dagger Hills;q|A|1415|42.45|74.98|47|Saldean's Farm;" ..
+    "q|A|1415|42.85|73.8|47|The Jansen Stead;q|A|1415|39.88|80.42|47|Westfall Lighthouse;q|A|1415|47.72|47.77|48|Menethil Harbor;" ..
+    "q|A|1415|51.12|47.11|48|Excavation Site: Wetlands;q|B|1415|52.37|45.92|48|Wetlands (49, 42);q|A|1415|52.44|43.12|48|Dun Modr;" ..
+    "q|A|1415|53.18|45.72|48|The Green Belt;q|A|1414|47.49|40.9|3|Astranaar;q|A|1414|45.86|39.19|3|Maestra's Post;q|A|1414|50.14|40.38|3|Moonwell;" ..
     "q|A|1414|55.12|40.13|3|Forest Song;q|A|1414|45.25|41.41|3|The Shrine of Aessina;q|H|1414|43.62|38.53|3|Zoram'gar Outpost;" ..
     "q|H|1414|53.32|42.76|3|Splintertree Post;q|H|1414|52.88|43.84|3|Falfarren River;q|B|1414|56.91|41.19|4|Talrendis Point;q|B|1414|61.04|33.1|4|Ursolan;" ..
     "q|B|1414|63.66|39.55|4|Bay of Storms;q|B|1414|62.24|36.29|4|The Shattered Strand;q|H|1414|58.35|37.5|4|Valormok;q|A|1414|45.09|25.93|8|Auberdine;" ..
     "q|A|1414|46.16|31.82|8|Wildbend River;q|A|1414|48.15|22.64|8|Cliffspring Falls;q|A|1414|46.25|24.67|8|Bashal'Aran;" ..
     "q|A|1414|45.25|33.55|8|Blackwood Den;q|A|1414|39.49|10.89|9|Cenarion Enclave;q|A|1414|39.44|12.92|9|The Temple Gardens;" ..
-    "q|A|1414|40.23|11.1|9|Darnassus;q|A|1414|42.96|51.52|10|Nijel's Point;q|B|1414|39.31|60.02|10|Gelkis Village;q|B|1414|44.04|58.65|10|Magram Village;" ..
-    "q|A|1414|39.63|53.65|10|Ethel Rethor;q|B|1414|42.04|61.19|10|Valley of Bones;q|H|1414|41.65|57.15|10|Ghost Walker Post;" ..
-    "q|H|1414|37.94|59.15|10|Shadowprey Village;q|H|1414|59.18|51.05|12|Razor Hill;q|H|1414|59.74|55.54|12|Sen'jin Village;q|H|1414|57.93|54.66|12|The Den;" ..
-    "q|H|1414|58.38|48.09|12|Tor'kren Farm;q|A|1414|58.46|67.02|14|Theramore;q|B|1414|56.93|64.21|14|Swamplight Manor;q|B|1414|58.09|66.51|14|Sentry Point;" ..
-    "q|B|1414|53.28|67.34|14|Shady Rest Inn;q|A|1414|54.88|71.26|14|The Dragonmurk;q|H|1414|54.21|64.96|14|Brackenwall Village;" ..
-    "q|H|1414|59.06|63.17|14|Alcaz Island;q|B|1414|49.92|35.94|17|Emerald Sanctuary;q|A|1414|50.38|36.66|17|Felwood (54, 87);" ..
-    "q|B|1414|52.1|23.52|17|Timbermaw Hold;q|A|1414|50.63|24.72|17|Irontree Cavern;q|H|1414|47.34|31.35|17|Bloodvenom Post;" ..
-    "q|H|1414|49.23|36.08|17|Felwood (47, 83);q|A|1414|37.61|70.36|18|Feathermoon Stronghold;q|A|1414|44.04|70.43|18|Woodpaw Den;" ..
-    "q|B|1414|40.05|70.02|18|Feralas ship dock;q|H|1414|45.72|70.09|18|Camp Mojache;q|B|1414|53.66|19.47|22|Nighthaven;" ..
-    "q|B|1414|53.56|22.27|22|Moonglade (55, 75);q|B|1414|50.18|31.5|23|Elderwild;q|B|1414|55.38|31.24|23|Summit of Eternity;" ..
-    "q|B|1414|50.93|33.93|23|Mount Hyjal (22, 79);q|B|1414|55.8|34.19|23|Mount Hyjal (73, 82);q|B|1414|53.03|30.04|23|Mount Hyjal (44, 38);" ..
-    "q|H|1414|47.45|61.69|24|Bloodhoof Village;q|H|1414|47.05|63.99|24|Camp Narache;q|H|1414|45.23|54.85|24|Zeppelin dock near Thunder Bluff;" ..
-    "q|H|1414|58.53|44.67|25|Orgrimmar (56, 46);q|H|1414|57.71|44.36|25|Orgrimmar (35, 38);q|H|1414|58.35|45.47|25|Orgrimmar;" ..
-    "q|H|1414|59.22|43.82|25|Orgrimmar (75, 24);q|H|1414|57.82|46.26|25|Orgrimmar (38, 88);q|B|1414|42.86|60.64|0|Valley of Bones;" ..
+    "q|A|1414|40.23|11.1|9|Darnassus;q|A|1414|42.96|51.52|11|Nijel's Point;q|B|1414|39.31|60.02|11|Gelkis Village;q|B|1414|44.04|58.65|11|Magram Village;" ..
+    "q|A|1414|39.63|53.65|11|Ethel Rethor;q|B|1414|42.04|61.19|11|Valley of Bones;q|H|1414|41.65|57.15|11|Ghost Walker Post;" ..
+    "q|H|1414|37.94|59.15|11|Shadowprey Village;q|H|1414|59.18|51.05|13|Razor Hill;q|H|1414|59.74|55.54|13|Sen'jin Village;q|H|1414|57.93|54.66|13|The Den;" ..
+    "q|H|1414|58.38|48.09|13|Tor'kren Farm;q|A|1414|58.46|67.02|15|Theramore;q|B|1414|56.93|64.21|15|Swamplight Manor;q|B|1414|58.09|66.51|15|Sentry Point;" ..
+    "q|B|1414|53.28|67.34|15|Shady Rest Inn;q|A|1414|54.88|71.26|15|The Dragonmurk;q|H|1414|54.21|64.96|15|Brackenwall Village;" ..
+    "q|H|1414|59.06|63.17|15|Alcaz Island;q|B|1414|49.92|35.94|18|Emerald Sanctuary;q|A|1414|50.38|36.66|18|Felwood (54, 87);" ..
+    "q|B|1414|52.1|23.52|18|Timbermaw Hold;q|A|1414|50.63|24.72|18|Irontree Cavern;q|H|1414|47.34|31.35|18|Bloodvenom Post;" ..
+    "q|H|1414|49.23|36.08|18|Felwood (47, 83);q|A|1414|37.61|70.36|19|Feathermoon Stronghold;q|A|1414|44.04|70.43|19|Woodpaw Den;" ..
+    "q|B|1414|40.05|70.02|19|Feralas ship dock;q|H|1414|45.72|70.09|19|Camp Mojache;q|B|1414|53.66|19.47|23|Nighthaven;" ..
+    "q|B|1414|53.56|22.27|23|Moonglade (55, 75);q|B|1414|50.18|31.5|24|Elderwild;q|B|1414|55.38|31.24|24|Summit of Eternity;" ..
+    "q|B|1414|50.93|33.93|24|Mount Hyjal (22, 79);q|B|1414|55.8|34.19|24|Mount Hyjal (73, 82);q|B|1414|53.03|30.04|24|Mount Hyjal (44, 38);" ..
+    "q|H|1414|47.45|61.69|25|Bloodhoof Village;q|H|1414|47.05|63.99|25|Camp Narache;q|H|1414|45.23|54.85|25|Zeppelin dock near Thunder Bluff;" ..
+    "q|H|1414|58.53|44.67|26|Orgrimmar (56, 46);q|H|1414|57.71|44.36|26|Orgrimmar (35, 38);q|H|1414|58.35|45.47|26|Orgrimmar;" ..
+    "q|H|1414|59.22|43.82|26|Orgrimmar (75, 24);q|H|1414|57.82|46.26|26|Orgrimmar (38, 88);q|B|1414|42.86|60.64|0|Valley of Bones;" ..
     "q|B|1414|43.43|64.27|0|Shen'dralas (46, 78);q|B|1414|42.83|62.5|0|Evenshade's Overlook;q|B|1414|44.17|62.93|0|Magram Front;" ..
-    "q|B|1414|44.19|79.99|29|Cenarion Hold;q|B|1414|47.22|78.25|29|Valor's Rest;q|B|1414|45.83|83.06|29|Ortell's Hideout;" ..
-    "q|B|1414|43.39|84.83|29|Bronzebeard Encampment;q|A|1414|45.51|49.16|31|Sishir Canyon;q|H|1414|43.82|48.39|31|Sun Rock Retreat;" ..
-    "q|H|1414|47.27|52.88|31|Malaka'jin;q|H|1414|45.39|48.58|31|Windshear Crag;q|H|1414|48|46.34|31|The Talondeep Path;q|B|1414|56.67|81.33|35|Gadgetzan;" ..
-    "q|B|1414|59.21|85.5|35|Caverns of Time;q|B|1414|59.53|80.6|35|Tanaris ship dock;q|B|1414|59.2|79.61|35|Steamwheedle Port;" ..
-    "q|A|1414|43.77|11.94|36|Dolanaar;q|A|1414|44.3|9.83|36|Aldrassil;q|A|1414|43.69|16.7|36|Rut'theran Village;q|A|1414|44.44|13.41|36|Lake Al'Ameth;" ..
-    "q|A|1414|41.31|8.69|36|The Oracle Glade;q|B|1414|56.49|55.93|37|Ratchet;q|H|1414|53.43|54.08|37|Crossroads;q|H|1414|51.59|61.88|37|Camp Taurajo;" ..
-    "q|H|1414|48.94|53.26|37|The Barrens (35, 28);q|B|1414|56.89|77.56|39|Mirage Raceway;q|H|1414|53.02|74.4|39|Freewind Post;" ..
-    "q|H|1414|54|73.32|39|The Weathered Nook;q|H|1414|50.13|72.2|39|Whitereach Post;q|H|1414|46.3|57.06|40|Thunder Bluff;" ..
-    "q|H|1414|47.12|56.52|40|Thunder Bluff (76, 31);q|H|1414|46.71|57.92|40|Hunter Rise;q|H|1414|45.63|56.23|40|Thunder Bluff (23, 21);" ..
-    "q|B|1414|49.31|77.22|42|Marshal's Refuge;q|B|1414|52.13|84.14|42|Un'Goro Crater (72, 76);q|B|1414|59.08|24.8|47|Everlook;" ..
-    "q|B|1414|53.28|26.11|47|Winterspring (31, 45);q|A|1414|57.27|23.24|47|Moon Horror Den;q|B|2521|43.49|44.79|48|Shen'dar Village;" ..
-    "q|B|2521|66.2|76.6|48|Valanaar;q|B|2521|42.69|23.68|48|Thendal Village;q|B|2521|59.1|79.7|48|Zephras Isle zeppelin dock;",
-  -- walking, in yards, for both sides, the Alliance and the Horde: a place, and those it was measured to
-  walkB = "62:283=3223,284=1799,285=3491,286=4172,292=5562,313=76,314=2350;63:81=174,248=2520,249=3408,301=124;" ..
-    "64:65=1380,66=1996,67=2444,139=2767,140=958,141=2788,200=3266,201=3151,202=2684,203=2721;" ..
-    "65:66=881,67=1727,139=1650,140=2376,141=2049,202=3646,203=3780;66:67=1495,139=770,140=2881,141=1779;" ..
-    "67:114=4898,139=2099,140=1913,141=445,200=2832,201=2762,202=2197,203=2332;68:70=4689,266=3351,267=302,268=3448,269=5420,270=1379;" ..
-    "70:266=2211,267=5047,268=1476,269=847,270=3475,315=5316;80:177=231,178=3503;81:248=2425,249=3313,301=235;" ..
-    "92:292=1465,293=1892,294=173,295=412,305=2326,314=4350;93:124=3860,162=1634,163=1365,164=149,165=1811,166=2096;" ..
-    "95:97=698,318=2143,319=482,320=3247,321=599;96:102=1451,103=1661,237=3304,238=1987,240=2795,279=2672,280=3826,281=3682,282=3715;" ..
-    "97:318=2116,319=700,320=3038,321=181;98:114=2107,116=3468,119=3249,200=3435,201=3780,202=3629,212=4682;100:101=210;" ..
-    "102:103=210,237=4547,238=3230,240=4038,279=3915,280=5069,281=4926,282=4958;103:237=4757,238=3440,240=4248,279=4125,280=5279,281=5136,282=5168;" ..
-    "104:105=315,106=1166,107=1481,248=3623,249=3984,250=1803,305=2919;105:106=1481,107=1796,248=3308,249=3669,250=1488,305=3234;" ..
-    "106:107=315,250=2968,292=2702,294=3668,295=3817,305=1788;107:250=3283,292=3017,305=2103;108:109=280,121=2151,123=2536,124=2786,130=2953,167=582;" ..
-    "109:121=2210,123=2595,124=2846,130=3034,167=862;",
-  walkA = "1:2=2526,3=3699,9=3100,90=1329,110=731,135=3116,136=2027,137=2004,144=1194,145=1625,146=2538,147=1994,148=2347,160=3907,161=3227,172=837,173=732,174=602,175=740,176=783,178=3752,179=3558,180=4101,205=2449,206=3431,207=2123,208=1846,209=3814;" ..
-    "2:9=2753,90=3431,135=2658,136=634,137=1154,144=1754,145=2492,146=2869,147=2231,148=2508,172=2303,173=2889,174=2705,175=2843,176=2886,178=1957,179=2186,180=2729,205=215,206=989,207=598,208=888,209=1393;" ..
-    "3:9=1726,37=4664,55=1730,73=4352,108=4574,109=4613,121=4099,123=3822,124=3190,126=4105,127=4559,128=4612,129=1744,130=2461,135=1845,136=3302,137=2778,144=2580,145=2642,146=1209,147=1713,148=1352,160=211,161=501,162=4508,163=3825,166=3157,168=4967,172=3415,173=4001,179=3367,180=3910,182=3706,183=3407,184=3618;" ..
-    "4:6=3971,108=5448,109=5424,111=422,122=5304,123=5532,131=1646,132=2996,133=2215,134=1369,151=40,152=329,153=487,154=386,155=4094,157=4619,158=3621,159=4987,168=5370;" ..
-    "5:6=5568,74=249,76=259,116=2652,117=4201,155=5633,157=5398,210=139,211=4808,212=2332,213=2737,214=2587;" ..
-    "6:55=5116,58=3095,76=5594,108=2621,109=2597,111=3975,121=2040,122=1566,123=1794,124=2146,129=5129,130=5451,131=3233,134=2753,151=4026,152=4125,153=3847,154=3847,155=195,156=1966,157=995,158=793,159=1249,165=5279,166=3865,167=3129,168=2543,210=5434,211=3888,212=3262,213=3982,214=3189;" ..
-    "9:37=3256,55=3437,126=2697,127=3150,128=3203,129=3450,135=120,136=2357,137=1746,144=1934,145=2327,146=1337,147=1311,148=1236,160=1918,161=1285,172=2898,173=3484,174=3300,175=3438,176=3481,178=2227,179=1814,180=2357,182=2298,183=1998,184=2210,205=2929,206=3402,207=2773,208=2618;" ..
-    "11:12=2452,35=2576,50=2425,98=415,114=1780,115=2479,116=3427,117=2335,118=2881,119=3122,149=135,188=2534,199=2459,200=3153,201=3498,202=3348,203=3584,213=4875;" ..
-    "12:35=2579,50=3439,98=2479,114=2565,115=42,116=2021,117=1538,118=641,119=980,149=2368,188=2537,199=3474,200=4168,202=4362,212=3235,213=3470,214=3416;" ..
-    "15:80=279,177=100,178=3782;21:77=281,78=385,91=476,99=281,228=186,229=1649,230=1846,231=871,232=1986;22:79=397,112=262,298=201;" ..
-    "23:215=329,216=992,217=1903,218=4087,219=929,229=2959,232=2681,254=3651,255=3376,287=3507;" ..
-    "26:104=1371,105=1686,106=2519,107=2834,250=3173,251=4706,261=2119;" ..
-    "27:75=342,81=3671,104=4284,105=3969,247=241,248=1306,249=424,250=2661,251=2414,305=4601;28:29=4352,236=4343,287=2805;" ..
-    "29:96=1632,102=2875,103=3085,236=76,237=2999,238=2149,239=1828,240=2754,279=2742,281=3752,282=3785,287=4014;" ..
-    "31:62=5316,92=1423,106=2784,107=3099,292=168,293=1702,294=1256,295=1404,305=1211,313=5242,314=3026;" ..
-    "33:88=180,89=1248,237=4154,260=214,261=3380,262=1402;" ..
-    "35:50=2746,64=4623,67=3701,98=2835,114=2181,115=2583,116=3865,117=3066,118=2938,119=3180,140=3682,141=3833,149=2637,188=66,199=2745,200=3033,201=3247,202=2600,203=3073;" ..
-    "37:55=5311,73=4346,126=796,127=136,128=828,129=5324,135=3366,146=4334,148=4348,160=4856,161=4224,162=4502,182=967,183=1397,184=1644;" ..
-    "39:40=4248,46=975,49=2266,256=1395,257=2538,264=1041,265=306,315=4078,316=2048,317=3743;" ..
-    "40:46=4837,49=4251,256=3380,264=4903,265=4441,269=4399,315=435,316=2673,317=922;" ..
-    "46:49=2820,256=1950,257=3092,264=518,265=1338,315=4632,316=2602,317=4297;48:217=4006,218=824,223=33,224=2959,225=3060,226=2931,254=3979,255=3703;" ..
-    "49:254=4166,255=4443,256=919,257=848,264=2862,265=2400,315=4022,316=1992,317=3687;" ..
-    "50:64=3576,67=3083,98=2774,114=2008,115=3499,117=3624,119=4095,140=2636,141=3215,149=2468,188=2705,199=43,200=792,201=1115,202=1017,203=1216;" ..
-    "51:64=2766,65=1636,66=727,67=2081,139=14,140=3653,141=2245,142=1780;" ..
-    "55:58=3959,72=4699,73=4161,108=3411,109=3450,121=3908,122=3652,123=3630,124=2999,126=4769,127=5222,129=15,130=1252,135=3565,144=4299,145=4361,146=2928,147=3432,148=3071,158=5323,159=5150,160=1582,161=2220,162=4317,163=3634,165=4435,166=2966,167=3993,168=3804,182=4370,183=4416,184=4297;" ..
-    "57:62=3168,283=162,284=1404,285=1272,286=1464,313=3093;" ..
-    "58:108=548,109=828,121=2626,122=3401,123=3010,124=3261,129=3972,130=3501,131=5124,134=4644,155=3158,157=4017,158=2469,159=4051,160=4974,167=36,168=1824;" ..
-    "63:247=3652;64:142=1434,188=4581,199=3548;65:142=146;66:142=1054;67:142=1826,188=3662,199=3061;" ..
-    "72:73=1503,93=221,122=4311,123=4289,124=3657,129=4904,162=1658,163=1162,164=131,165=1609,166=1893;" ..
-    "73:93=1454,122=4239,123=4217,124=3586,126=3788,127=4241,128=4294,129=4162,160=4192,161=4829,162=268,163=1407,164=1474,165=2199,166=1804,182=3389,183=3435,184=3316;" ..
-    "74:76=197,116=2840,117=4389,157=5586,210=390,211=4997,212=2520,213=2925,214=2775;" ..
-    "75:104=4669,105=4354,247=627,248=1691,249=809,250=3046,251=2111,305=4407;" ..
-    "76:116=2694,117=4243,155=5675,157=5440,210=361,211=4850,212=2374,213=2779,214=2629;77:78=227,91=200,99=0,228=409,229=1848,230=2090,231=1174,232=2185;" ..
-    "78:91=192,99=227,228=506,229=2031,230=1863,231=947,232=2368;79:112=435,298=207;81:247=3557;88:89=1342,237=4249,240=4753,260=317,261=3475,262=1497;" ..
-    "89:237=3252,240=3756,260=1208,261=2159,262=222,279=4201,280=5086,281=4943,282=4976;" ..
-    "90:136=2955,137=2932,144=2123,145=2553,146=3466,147=2923,148=3275,172=1766,173=1474,174=1219,175=912,176=948,205=3377,206=4359,207=3052,208=2775,209=4743;" ..
-    "91:99=200,228=516,229=2123,230=2055,231=1139,232=2460;93:122=4513;96:236=1623,239=2562,287=2590;98:115=2528,117=2384,149=353,188=2816,199=2740;" ..
-    "99:228=409,229=1848,230=2090,231=1174,232=2185;102:236=2866,239=3805,287=2953;103:236=3076,239=4015,287=3163;104:247=4227,251=3336,261=3469;" ..
-    "105:247=3912,251=3021,261=3784;" ..
-    "108:111=5392,122=2927,129=3424,131=4650,133=5435,134=4170,151=5443,152=5542,153=5264,154=5264,155=2684,157=3543,158=1995,159=3577,160=4426,161=5063,168=1349;" ..
-    "109:111=5347,122=2986,129=3506,131=4605,133=5389,134=4125,151=5397,152=5497,153=5219,154=5219,155=2639,157=3498,158=1950,159=3532,160=4507,161=5144,168=1409;" ..
-    "110:173=314,175=442;" ..
-    "111:122=5277,123=5505,131=1619,132=2969,133=2188,134=1342,151=429,152=269,153=569,154=336,155=4067,157=4592,158=3593,159=4960,168=5343;112:298=110;" ..
-    "113:233=423,234=765,235=665,296=2059,297=2935,299=2526,300=1844;",
-  walkH = "7:10=3276,98=3802,150=3368,169=213,170=1009,171=1356,191=2499,192=3509,193=3346,194=3914,195=2544,198=1949,200=4202;8:196=285,197=332;" ..
-    "10:13=3527,98=1579,114=1107,116=3673,119=3194,120=3510,150=94,169=3481,170=3393,171=2691,190=2468,191=3999,192=2696,195=3640,198=2687,200=2152,201=2497,202=2347,203=2584,204=1714;" ..
-    "13:98=3559,114=3506,116=3232,119=732,120=134,150=3424,190=3779,202=5303,204=4670,212=4446;14:16=2739,80=206,85=2911,86=2892,177=27,178=3709,181=2780;" ..
-    "16:80=2539,85=174,86=155,138=3366,177=2770,178=1004,181=118;" ..
-    "17:54=4079,59=2318,69=3779,108=1814,109=1854,121=682,123=1066,124=1424,125=62,130=4077,163=3811,165=4557,166=3144,167=2323;" ..
-    "18:20=4616,24=4345,61=2973,96=1912,100=398,101=188,102=461,103=251,237=5008,238=3691,240=4500,241=3672,271=1710,272=2940,273=1850,279=4377,281=5387,282=5420,288=4095,289=2033,290=3598,291=4736,302=4641,303=3029,304=2742,309=4,310=922,311=928,312=879;" ..
-    "19:274=340,276=146,278=375;" ..
-    "20:42=4467,45=3246,61=2254,63=1516,81=1587,82=3207,84=3255,96=3816,100=4729,101=4939,102=4179,103=4389,221=3265,222=2995,243=2683,244=3856,245=4104,246=2722,248=3560,252=4479,271=3636,274=4094,275=4079,276=3339,278=3598,289=2616,291=5256,301=1452,302=27,303=2233,304=1925,309=4665,310=4209,311=4509,312=4527;" ..
-    "24:96=3571,100=4359,101=4545,102=3992,103=4202,238=3867,241=3127,273=3496,288=312,289=2490,290=1575,291=2713,304=3199,309=4478,310=4022,311=4576,312=4340;" ..
-    "25:32=2940,34=3964,42=4123,92=4238,104=1568,105=1883,106=402,107=87,248=5191,250=3371,252=4136,263=3961,292=3105,294=4071,295=4220,305=2190,306=59,307=929,308=1993;" ..
-    "30:237=972,238=3080,240=1995,241=2040,242=227,262=4053,279=2440,280=3325,281=3182,282=3215;" ..
-    "32:62=5466,92=1300,106=2537,107=2852,292=166,293=1845,294=1132,295=1281,305=1027,306=2995,307=2581,313=5391,314=3176;" ..
-    "34:61=5411,104=2514,105=2829,106=3591,107=3906,250=4317,262=2728,263=58,303=5486,306=4049,308=2142;" ..
-    "36:45=3270,82=4851,84=4899,221=3241,222=3305,223=1346,224=1885,225=2533,226=1917,227=120,246=4603,274=4693,275=4678,276=4773,277=5092,278=4198;" ..
-    "38:53=4356,254=2219,256=3339,258=50,259=2193,316=4412;41:47=4663,53=3800,256=3203,264=4726,265=4264,269=4578,315=150,316=2496;" ..
-    "42:61=2204,63=3336,81=3241,104=2488,105=2173,106=3654,107=3969,248=1176,249=2077,250=865,252=89,253=2245,271=3633,272=5130,301=3388,302=4366,303=2279,306=4112,307=3871,308=3081;" ..
-    "43:69=3603,126=841,127=1294,128=1347,138=2357,162=3155,163=3635,166=3742,182=442,184=728,185=53,186=1058,187=641;44:220=34,254=5423,290=4704,291=3556;" ..
-    "45:82=3426,84=3473,221=137,222=361,223=2059,227=3230,243=4069,246=3177,254=2716,259=2921,274=3268,275=3252,276=3348,277=3667,278=2772,291=2919,302=3253;" ..
-    "47:53=995,256=1953,264=522,265=1341,315=4635,316=2606;52:64=2673,65=1543,66=635,67=2009,139=144,140=3560,141=2172,143=2503;" ..
-    "53:256=1090,258=4355,264=1057,265=591,315=3772,316=1743;" ..
-    "54:59=3440,69=4316,108=3032,109=3071,121=4519,123=4345,124=3714,125=4159,130=19,138=4302,163=4348,165=5150,166=3681,167=3615,184=5012,187=5169;" ..
-    "56:62=3175,283=66,284=1411,285=1181,286=1368,313=3100;59:108=980,109=700,121=2675,123=3059,124=3310,125=2315,130=3368,167=1562;60:189=130,190=3491;" ..
-    "61:63=2710,81=2780,96=3929,100=2672,101=2882,102=2478,103=2688,104=2829,105=2514,238=5707,248=3393,249=4294,250=1652,252=2338,253=3939,263=5321,271=1579,272=3077,273=3866,289=3516,301=2646,302=2279,303=76,304=2826,307=4211,308=3421,309=2963,310=2738,311=2452,312=3152;" ..
-    "63:82=2908,84=2956,243=2013,244=1891,245=3434,246=2423,252=3368,253=2925,274=4143,275=4013,276=3137,278=3648,302=1552,303=2725,304=3328;" ..
-    "64:143=2405,190=3885,192=3739,204=3100;65:143=2143;66:143=1911;67:143=618,190=2966,192=3349,204=2614;" ..
-    "69:71=1233,93=1339,121=3306,123=3028,124=2397,125=3869,130=4535,162=1530,163=34,164=1249,165=1147,166=854,184=3920,185=3548,186=3524;" ..
-    "71:93=119,123=4402,124=3770,162=1644,163=1275,164=30,165=1722,166=2006;80:85=2705,86=2686,181=2574;" ..
-    "81:82=3066,84=3113,243=2170,244=1546,245=2341,246=2581,252=3273,253=2830,274=4301,275=4171,276=3295,278=3805,302=1643,303=2816,304=3418;" ..
-    "82:84=47,221=3528,222=3538,223=3590,227=4761,243=1291,244=2591,245=2840,246=497,274=1941,275=1577,276=701,277=1521,278=2049,301=3018,302=3226;" ..
-    "83:87=19;84:221=3511,222=3520,223=3573,227=4743,243=1339,244=2638,245=2887,246=483,274=1923,275=1560,276=683,277=1503,278=2031,301=3005,302=3213;" ..
-    "85:86=18,138=3451,177=2942,178=1089,181=206;86:138=3433,177=2924,178=1071,181=188;87:191=324,195=274,198=1176;92:106=3836,107=4151,306=4294,307=3880;" ..
-    "94:170=1657,171=829,198=1141;" ..
-    "96:100=1818,101=2004,241=1968,242=3766,271=2909,272=4323,273=238,288=3270,289=1208,290=2773,291=3911,302=3816,303=3994,304=1917,309=1937,310=1481,311=2034,312=1799;" ..
-    "98:120=3565,150=1631,169=3948,170=3955,171=3253,190=3116,192=4143,198=3248,204=3160;" ..
-    "100:102=742,103=532,237=4914,238=3597,240=4405,241=3578,242=5376,271=1311,272=2542,273=1755,279=4282,280=5436,281=5293,282=5326,288=4001,289=1939,290=3503,291=4641,302=4754,303=2735,304=2648,309=401,310=1121,311=530,312=481;" ..
-    "101:102=532,103=322,237=5078,238=3762,240=4570,241=3743,271=1521,272=2752,273=1920,279=4447,281=5457,282=5490,288=4165,289=2104,290=3668,291=4806,302=4964,303=2945,304=2812,309=191,310=992,311=740,312=691;" ..
-    "102:241=3211,271=1458,272=2887,273=1388,288=3633,289=1572,290=3136,291=4274,302=4180,303=2568,304=2280,309=486,310=461,311=583,312=901;" ..
-    "103:241=3421,271=1668,272=3097,273=1598,288=3843,289=1782,290=3346,291=4484,302=4390,303=2778,304=2490,309=276,310=671,311=793,312=1034;" ..
-    "104:252=2568,263=2492,271=4325,272=5823,303=2971,306=1624,307=1382,308=592;105:252=2253,263=2807,271=4010,272=5508,303=2656,306=1939,307=1697,308=907;" ..
-    "106:248=4788,252=3734,263=3559,306=458,307=526,308=1591;107:248=5103,252=4049,263=3874,294=3983,295=4132,306=143,307=841,308=1906;108:125=1791;" ..
-    "109:125=1850;171:196=957;195:196=830;196:198=357;",
+    "q|B|1414|44.19|79.99|31|Cenarion Hold;q|B|1414|47.22|78.25|31|Valor's Rest;q|B|1414|45.83|83.06|31|Ortell's Hideout;" ..
+    "q|B|1414|43.39|84.83|31|Bronzebeard Encampment;q|A|1414|45.51|49.16|33|Sishir Canyon;q|H|1414|43.82|48.39|33|Sun Rock Retreat;" ..
+    "q|H|1414|47.27|52.88|33|Malaka'jin;q|H|1414|45.39|48.58|33|Windshear Crag;q|H|1414|48|46.34|33|The Talondeep Path;q|B|1414|56.67|81.33|37|Gadgetzan;" ..
+    "q|B|1414|59.21|85.5|37|Caverns of Time;q|B|1414|59.53|80.6|37|Tanaris ship dock;q|B|1414|59.2|79.61|37|Steamwheedle Port;" ..
+    "q|A|1414|43.77|11.94|38|Dolanaar;q|A|1414|44.3|9.83|38|Aldrassil;q|A|1414|43.69|16.7|38|Rut'theran Village;q|A|1414|44.44|13.41|38|Lake Al'Ameth;" ..
+    "q|A|1414|41.31|8.69|38|The Oracle Glade;q|B|1414|56.49|55.93|39|Ratchet;q|H|1414|53.43|54.08|39|Crossroads;q|H|1414|51.59|61.88|39|Camp Taurajo;" ..
+    "q|H|1414|48.94|53.26|39|The Barrens (35, 28);q|B|1414|56.89|77.56|41|Mirage Raceway;q|H|1414|53.02|74.4|41|Freewind Post;" ..
+    "q|H|1414|54|73.32|41|The Weathered Nook;q|H|1414|50.13|72.2|41|Whitereach Post;q|H|1414|46.3|57.06|42|Thunder Bluff;" ..
+    "q|H|1414|47.12|56.52|42|Thunder Bluff (76, 31);q|H|1414|46.71|57.92|42|Hunter Rise;q|H|1414|45.63|56.23|42|Thunder Bluff (23, 21);" ..
+    "q|B|1414|49.31|77.22|44|Marshal's Refuge;q|B|1414|52.13|84.14|44|Un'Goro Crater (72, 76);q|B|1414|59.08|24.8|49|Everlook;" ..
+    "q|B|1414|53.28|26.11|49|Winterspring (31, 45);q|A|1414|57.27|23.24|49|Moon Horror Den;q|B|2521|43.49|44.79|50|Shen'dar Village;" ..
+    "q|B|2521|66.2|76.6|50|Valanaar;q|B|2521|42.69|23.68|50|Thendal Village;q|B|2521|59.1|79.7|50|Zephras Isle zeppelin dock;l|A|1415|44.18|29.9|1|Dalaran;" ..
+    "l|A|1415|42.98|70.19|34|Stormwind;l|H|1415|44.15|93.44|35|Booty Bay;l|H|1415|43.73|53.91|12|Gnomeregan;p|B|1415|49.62|31.74|1|20;" ..
+    "p|B|1415|47.44|30.98|1|20;p|B|1415|44.95|32.63|1|20;p|B|1415|45.25|32.16|1|20;p|B|1415|48.93|30.82|1|20;p|B|1415|45.99|32.3|1|20;" ..
+    "p|B|1415|43.95|30.19|1|32;p|B|1415|44.16|31.99|1|32;p|B|1415|44.49|29.3|1|32;p|B|1415|49.66|28.12|1|46;p|B|1415|50.24|34.81|2|20;" ..
+    "p|B|1415|49.24|36.39|2|20;p|B|1415|53.43|41.74|2|48;p|B|1415|50.01|42.37|2|48;p|B|1415|54.29|57.75|5|22;p|B|1415|54.84|57.44|5|22;" ..
+    "p|B|1415|55.21|63.49|5|28;p|B|1415|51.17|61.39|5|29;p|B|1415|53.9|77.34|6|36;p|B|1415|52.76|68.75|7|27;p|B|1415|48.57|63.33|7|29;" ..
+    "p|B|1415|50.07|76.38|10|14;p|B|1415|52.07|76.81|10|36;p|B|1415|52.38|52.49|12|22;p|B|1415|52.53|55.69|12|22;p|B|1415|49.09|74.48|14|17;" ..
+    "p|B|1415|47.9|74.27|14|17;p|B|1415|44.77|74.97|14|17;p|B|1415|45.72|74.63|14|17;p|B|1415|43.52|75.31|14|17;p|B|1415|50.33|73.97|14|27;" ..
+    "p|B|1415|46.52|79.91|14|35;p|B|1415|44.71|79.92|14|35;p|B|1415|43.66|78.12|14|47;p|B|1415|43.69|77.1|14|47;p|B|1415|43.29|75.33|14|47;" ..
+    "p|B|1415|61.95|27.23|16|40;p|B|1415|52.8|23.64|16|46;p|B|1415|50.43|72.81|17|27;p|B|1415|44.28|70.54|17|34;p|B|1415|43.08|73.59|17|47;" ..
+    "p|B|1415|43.32|74.86|17|47;p|B|1415|43.6|34.39|20|32;p|B|1415|50.58|32.44|20|40;p|B|1415|52.16|57.96|22|29;p|B|1415|53.11|51.34|22|48;" ..
+    "p|B|1415|54.33|69.32|27|28;p|B|1415|53.06|68.89|27|28;p|B|1415|56.18|72.74|27|36;p|B|1415|57.93|72.8|28|36;p|B|1415|43.98|25.3|32|43;" ..
+    "p|B|1415|41.29|81.58|35|47;p|B|1415|52.28|28.31|40|46;p|B|1415|47.73|24.5|43|46;p|B|1414|56.72|40.74|3|4;p|B|1414|45.03|35.43|3|8;" ..
+    "p|B|1414|46.32|35.12|3|8;p|B|1414|43.31|34.69|3|8;p|B|1414|50.5|37.69|3|18;p|B|1414|48.21|44.96|3|33;p|B|1414|52.4|46.94|3|39;" ..
+    "p|B|1414|56.62|45.17|3|39;p|B|1414|61.26|43.81|4|13;p|B|1414|40.96|11.62|9|38;p|B|1414|40.04|62.25|11|19;p|B|1414|44.84|54.95|11|25;" ..
+    "p|B|1414|42.11|61.25|11|30;p|B|1414|42.94|60.64|11|30;p|B|1414|41.47|50.73|11|33;p|B|1414|57.12|45.16|13|26;p|B|1414|58.04|46.72|13|26;" ..
+    "p|B|1414|58.2|46.63|13|26;p|B|1414|56.74|50.47|13|39;p|B|1414|56.86|45.42|13|39;p|B|1414|56.58|52.36|13|39;p|B|1414|56.99|47.81|13|39;" ..
+    "p|B|1414|56.79|53.12|13|39;p|B|1414|56.98|46.86|13|39;p|B|1414|59.71|74|15|37;p|B|1414|53.13|67.26|15|39;p|B|1414|56.51|61.87|15|39;" ..
+    "p|B|1414|57.39|61.38|15|39;p|B|1414|58.71|70.69|15|41;p|B|1414|55.39|73.59|15|41;p|B|1414|55.56|73.79|15|41;p|B|1414|56.52|74.1|15|41;" ..
+    "p|B|1414|57.51|73.89|15|41;p|B|1414|52.13|23.38|18|23;p|B|1414|52.34|23.63|18|49;p|B|1414|48.55|70.36|19|41;p|B|1414|57.05|33.54|24|49;" ..
+    "p|B|1414|45.28|61.74|25|30;p|B|1414|46.77|53.25|25|33;p|B|1414|50.51|61.68|25|39;p|B|1414|47.28|55.8|25|42;p|B|1414|46.38|55.95|25|42;" ..
+    "p|B|1414|46.77|57.62|25|42;p|B|1414|45.74|57.26|25|42;p|B|1414|46.76|56.32|25|42;p|B|1414|49.2|90.2|31|37;p|B|1414|47.59|77.65|31|44;" ..
+    "p|B|1414|48.71|53.25|33|39;p|B|1414|56.58|80.05|37|41;p|B|1414|52.01|86.03|37|44;p|B|1414|51.34|70.88|39|41;",
+  -- walking, in yards, for both sides, the Alliance and the Horde, zone by zone (#its number in zones#): a place, and those
+  -- it was measured to. Each walk lies in that zone. "!": there is no way round the other side's guards. "+": a short one along which nobody
+  -- attacks you, as in a town. "@31/62&44/10": 620 yards of it lie in reach of creatures of level 31 who attack you, and 100 of level 44
+  -- (Classic's creatures, along the road where there is one; an elite counts as eight levels more than it has, a pack as three)
+  walkB = "#1#112:324=203+;327:328=2381@26/16&36/168&52/8,329=476@26/16&33/18,333=2240@26/16&36/132;328:333=767@33/34&52/8;#2#114:334=2774@34/40&39/50," ..
+    "335=2729@35/77,336=3049@34/110,337=1363@29/14&39/18;334:335=814@34/44,336=2545@33/121&41/18,337=3053@29/14&36/79&43/34;" ..
+    "335:337=3008@29/14&35/77&43/24;336:337=3328@30/37&34/87&43/24;#3#379:380=1861@20/62,381=1131@20/51,383=3369@21/142;380:381=2306@20/118," ..
+    "383=3277@21/114;381:383=3814@21/198;#4#221:222=2921@49/143&54/28,224=2911@52/126;222:223=2956@53/85&63/28,224=1251@53/85,378=2930@49/143&54/28;" ..
+    "223:224=1810@63/28,386=3768@55/84&62/16;224:378=2920@52/126,386=5270@55/84&63/29;#5#119:121=470@39/8&48/31,122=906@41/43&48/26&63/21," ..
+    "338=1408@36/36&43/47&48/55,339=1255@36/44&42/22&48/55,341=957@40/13&49/65;121:122=644@40/63,338=1101@37/71&44/37,339=948@37/78&42/12," ..
+    "341=1222@42/12&49/69&63/17;122:338=1453@37/74&43/69,339=1300@36/64&41/62,340=299@39/3&45/23,341=1517@41/69&49/49&63/18;338:339=282@44/22;#6#" ..
+    "124:126=636@50/33,342=301+;126:342=816@50/28;#7#128:344=2191@56/42&64/42;343:344=2748@55/53&64/55;#8#379:380=702@20/21,381=1048@19/35;" ..
+    "380:381=1373@21/18;#10#345:346=905;#11#235:236=2164@34/74&39/82&43/16,238=1239@34/19&41/82,388=793@35/58,390=1266@34/19&41/82,391=1704@34/52&40/89," ..
+    "392=2975@32/22&36/203;236:238=1421@35/33&40/66,388=2420@35/55&40/124,389=1706@35/165,390=1448@35/33&40/66,391=856@35/26&39/34,392=2513@34/190&47/18;" ..
+    "238:388=1334@34/22&39/51&43/33,389=2574@32/47&37/168,390=95+,391=961@35/11&40/57;388:389=3416@35/240&41/10,390=1361@34/22&39/51&43/33," ..
+    "391=1960@35/33&40/114,392=3537@32/22&36/234;389:391=2253@32/27&37/189,392=1983@34/154;390:391=988@35/11&40/57;391:392=2876@34/114&39/121;#13#" ..
+    "386:394=2733@13/30,395=2532@13/30,399=3122@11/67,401=3038@13/30;394:395=312+,396=1346@11/73,398=1798@11/113,399=645@11/37,400=1953@9/74&13/70," ..
+    "401=496+;395:396=1298@10/62,398=1715@11/101,399=767@11/37,400=1871@11/132,401=618+;396:398=576@11/37,399=895@11/70,400=746@12/64,401=1237@11/102;" ..
+    "398:399=1382@11/108,400=262@14/18,401=1724@11/140;399:400=1549@11/137,401=536@10/32;400:401=1892@11/169;#14#345:349=920@20/8,354=1039;" ..
+    "349:350=664@19/4&23/38,351=1970@23/152&33/21,352=1453@23/122,354=574@20/8,356=2395@25/96&31/42&35/16,357=2457@21/33&26/63&33/34;" ..
+    "350:351=1466@22/101&26/9&33/21,352=948@22/80,354=1060@22/49,356=2181@25/108&31/34&35/15,357=2065@23/160,358=1880@22/111&28/26&32/38;" ..
+    "351:352=660@20/22&26/9&33/21,353=761@23/11&32/30,356=1338@25/17&31/71,357=1084@21/22&29/16&33/44,358=749@25/21&34/42,359=776@23/11&32/30;" ..
+    "352:353=1224@20/26&25/15&32/46,354=1849@23/129,357=1324@21/33&25/47,358=1075@21/32&28/26&32/38,359=1238@20/26&25/15&32/46;" ..
+    "353:356=1436@23/15&29/46&35/11,357=1019@20/35&24/29,358=649@24/22,359=137+;354:356=2791@24/104&31/42&35/16,357=2853@21/41&26/63&33/34;" ..
+    "355:356=1061@24/36&29/36,357=1344@19/13&25/50&33/11;356:357=721@19/17&25/22&32/1,358=881@23/27&30/23,359=1450@23/15&29/46&35/11;" ..
+    "357:358=464@20/35&24/7,359=1033@20/35&24/29;358:359=663@24/22;#15#246:404=742@39/33,405=1019@40/59;248:403=62+;402:406=3338;404:405=846@36/24&41/20;" ..
+    "407:408=87+;409:410=410+;#16#64:65=1396@57/107&66/15,66=2034@54/3&59/158,67=2523@55/64&60/62&68/14,138=960@60/62&68/14,139=2837@55/78&60/62&68/14;" ..
+    "65:66=919@58/68&67/9,139=2049@56/68&61/26;66:138=2888@55/173&59/28&68/20,139=1769@56/86,360=3267@56/55&64/35&69/23;67:138=1876@55/64,139=445@55/19," ..
+    "360=4116@55/25&63/48&69/23;139:360=4274@55/25&63/48&69/23;#17#349:350=760@11/33,351=1969@11/108,352=1642@9/35&13/57,353=2461@9/76&13/41&19/18," ..
+    "365=2467@9/76&13/51&20/12;350:351=1452@10/86,352=1125@11/70,353=1945@9/94&19/18,365=1950@10/105&20/12;351:352=480@9/30,353=719@9/19&19/18," ..
+    "365=755@10/29&20/12;352:353=973@9/42&19/18,365=1009@10/52&20/12;353:365=287@20/14;#18#252:254=4586@52/294&57/38,382=587@48/16;254:411=317@58/28," ..
+    "412=146@58/12;411:412=195@57/16;#19#260:388=2465@48/13;#20#324:328=963@25/56,334=1284@26/77,335=1446@21/18&26/82;325:326=1480@25/127,327=1523@25/123," ..
+    "329=1237@24/100;326:327=268@25/11,329=520@26/26,366=890@22/36&29/29;327:329=563@26/22;328:334=1405@22/36&27/81,335=1468@22/21&26/92;" ..
+    "329:334=1881@22/109&27/59;334:335=687@27/55;#23#262:263=1128,411=1595@54/47;263:411=1092@54/47;#24#68:264=3340@58/149,265=173+@58/7,266=3426@58/150," ..
+    "268=1379@58/61;70:264=2208@58/98,266=1462@58/62,267=832@58/37,268=3444@58/154,414=1454@58/65;264:266=917@58/36,267=2875@58/128,268=2068@58/90," ..
+    "414=3497@58/155;266:267=2129@58/92,268=2153@58/92,414=2751@58/119;267:268=4111@58/184,414=773@58/34;268:414=4734@58/211;#25#94:389=266+,416=865," ..
+    "417=3478@11/268,418=1379@13/64,419=1266@12/52,420=1898@12/117,422=1368@12/61;389:416=924,418=1437@13/64,419=1324@12/52,420=1956@12/117," ..
+    "422=1427@12/61;415:418=2199@10/214,422=1990@11/197;416:417=3256@11/268,418=1156@13/64,419=1043@12/52,420=1675@12/117,422=1145@12/61;" ..
+    "417:418=2232@11/208,419=2392@11/224,420=1978@8/29&12/155,422=2312@11/215;418:419=424@12/32,420=879@12/80,422=360@13/25;419:420=737@11/64," ..
+    "422=208@10/9;420:422=657@12/55;#27#343:370=2155@24/89&29/10,371=236@23/8,372=3310@24/89&29/10;354:362=347@16/26;370:371=2182,372=1341;371:372=3337;" ..
+    "#28#91:160=1838@40/80,373=2758@40/110;160:163=2420@40/105,164=2121@40/89,340=3497@40/154,370=3394@40/149,371=3702@40/163,373=1895@40/69;" ..
+    "163:164=1803@40/77,340=3056@40/129,370=3555@40/151,371=3863@40/165,373=3227@40/131;164:340=1495@40/66,370=1939@40/85,371=2247@40/99,373=2534@40/98;" ..
+    "340:370=1589@40/69,371=1897@40/83,373=3689@40/153;370:371=738@40/30,373=3192@40/130;371:373=3500@40/144;#29#106:107=280+,341=1240@47/79," ..
+    "344=753@48/31&57/6,368=1546@48/57;107:341=1301@47/94,344=834@51/50&58/5,368=1522@47/72;341:344=1364@48/82,368=1216@45/17;344:368=2151@48/74&57/6;#30#" ..
+    "277:278=1384@41/43,279=1171@41/43,280=1219@41/43,390=418@38/4&43/30,391=56+;278:279=840,280=631+,390=1356@42/36;279:280=675+,390=1144@42/36;" ..
+    "280:390=1192@42/36;390:391=436@38/4&43/30;#31#281:282=1571@59/76,283=1268@59/69&66/17,284=1473@57/46&61/38&70/23;282:283=1727@56/22&60/111,424=257+;" ..
+    "#32#330:332=689@18/33,374=1608@16/55&21/34&26/20;332:374=1461@16/43&21/54&26/20;#35#78:176=3831@32/51&42/43,355=4369@32/76&42/43;176:355=811@31/34," ..
+    "356=852@31/52,375=2181@30/19&36/59;355:356=1603@31/100,375=2867@31/47&36/68;356:375=2274@31/18&38/88;#36#180:182=672@44/34,342=94+;" ..
+    "182:372=1414@37/25&43/95;#37#90:291=2012@42/34&47/84,292=209+,293=485@41/12,402=3635;290:291=1752@45/121&49/13;291:292=1865@41/22&47/103," ..
+    "293=2072@41/54&47/84,402=5342@41/39&47/84,423=9764@46/60&52/66&58/138,427=3034@49/256;292:293=478@41/15,402=3628,423=11023@41/22&47/165&57/184," ..
+    "427=3665@43/75&49/209;293:402=3451@41/12,423=11230@41/54&47/146&57/184,427=3814@43/90&49/209;402:427=7084@43/75&49/209;" ..
+    "423:427=11763@47/271&53/56&58/138;426:427=2872@42/8&48/239;#39#63:79=220+,299=125+,398=1145@17/33,400=891@11/8;79:299=281+;" ..
+    "299:403=3869@19/150&25/172;396:399=1201@11/16&16/16,401=1245@11/16&17/27;398:400=551@11/1&17/32;399:401=392@11/6&15/17;" ..
+    "400:403=4686@11/8&19/159&25/172;403:417=1822@22/38&26/96;404:405=640+;#41#102:103=315+,104=1190@27/42,407=2048@28/122,408=2222@28/122,413=1315@29/44;" ..
+    "104:105=315+,407=1161@29/93,408=1336@29/93;303:407=1533@29/50&34/60,408=1707@29/50&34/60,426=731@35/19;406:410=1352;407:408=262+," ..
+    "426=2011@29/50&34/92&43/16;408:409=409+,426=2186@29/50&34/92&43/16;#42#98:99=210+;100:101=210+,418=413@11/37,419=376@10/32,422=63+;418:419=518@11/42;" ..
+    "#44#62:311=76+;311:312=2318@51/117,424=1469@54/38&63/18;312:424=2874@52/167&57/21&63/18,427=564+;#46#198:199=393@55/37,200=711@57/33,201=649@56/44," ..
+    "361=1541@56/22,376=1631@57/40&65/31,377=638@53/61;199:200=803@57/25,201=431@56/42,376=1845@55/14,377=517@54/50;200:201=550@58/25,333=1060@58/34&65/9," ..
+    "361=877@59/11,376=1234@59/15,377=1276@52/52&59/12;201:333=1304@58/36&65/9,361=1043@58/12,376=1708@58/13;333:376=1384@55/40;361:376=1699;#47#" ..
+    "357:358=432+,359=912@12/34&17/12,365=1036@12/34&17/12;358:359=757@12/34&17/12,365=881@12/34&17/12;359:365=234+;#48#210:337=1451@27/98&32/9;#49#" ..
+    "313:314=2463@55/26,412=2935@55/93&60/15,414=3774@62/19&68/179;314:412=940@54/10&60/15,414=5426@57/79&67/223;412:414=5898@56/139&60/22&67/223;#50#" ..
+    "93:95=698,316=2143,317=482,318=3247,319=599;95:316=2116,317=700,318=3038,319=181;",
+  walkA = "#1#92:320=102+;320:325=1914@25/25&34/71,327=850,329=1253@26/16&33/18,331=1003@26/9,332=1842@16/10&26/61;325:326=1357@25/42&34/71," ..
+    "327=1137@25/25&34/71,328=1685@34/91&52/8,329=915@35/63,331=1518@25/34&34/71,332=1664@16/10&26/41&36/64,333=1544@35/56;326:327=265@25/16," ..
+    "329=696@26/33&33/18,331=407@25/16,332=1285@16/10&26/77;327:331=454@26/9,332=1065@16/10&26/61;328:329=2161@35/148&52/8,331=2762@26/25&36/168&52/8," ..
+    "332=2908@24/51&36/149&52/8;329:331=857@26/25&33/18,332=1261@16/10&26/38&35/34,333=2020@36/113;331:332=1446@16/10&26/70,333=2621@26/25&36/132;" ..
+    "332:333=2767@16/10&26/41&36/113;#2#12:113=42+,114=2332@34/25&39/20,115=1303@32/29&48/22,116=727!@36/50&42/10,117=973@31/19&36/9," ..
+    "334=1302@32/32&37/23&42/10,335=1428@34/71,336=1638@31/45&35/26,337=2611@29/14&34/25&41/43;113:116=739!@36/50&42/10;114:115=2543@35/35&48/22," ..
+    "116=2771!@35/66&40/38,117=3211@32/56&39/20;115:116=1895!@36/50&42/10&48/22,334=1302@32/30&48/22,335=1076@35/48&48/22,336=2419@33/76&48/22," ..
+    "337=2822@29/14&35/35&45/45;116:117=869!@31/21&36/27,334=1888!@32/66&37/50&42/10,335=2020!@35/92&42/10,336=1435!@37/97,337=3050!@29/14&35/66&41/62;" ..
+    "117:334=1876@33/91&41/18,335=2232@32/55&37/18,336=2146@32/24&37/122,337=3490@32/70&41/43;335:336=2577@34/117;#3#23:213=344+,214=1264@20/15," ..
+    "215=1931@22/64,216=4218@22/8&27/95,217=985@20/23,378=4700@22/8&28/138,379=2119@20/59,380=2027@20/30,381=2563@20/114,382=3145@22/24&28/47," ..
+    "383=1572@22/45,384=3241@22/60&27/21,385=5186@23/57&29/80&33/35;213:215=1866@22/64,216=4128@22/8&27/95,378=4610@22/8&28/138,382=3055@22/24&28/47," ..
+    "383=1537@22/45,384=3151@22/60&27/21,385=5096@23/57&29/80&33/35;214:215=2984@22/120,216=5304@21/64&27/95,217=1265,378=5787@21/64&28/138," ..
+    "379=1587@20/43,380=1328@19/32,381=2032@20/99,382=4231@21/81&28/47,383=2514@21/99,384=4327@22/117&27/21,385=6272@22/114&29/80&33/35;" ..
+    "215:216=3554@22/56&27/95,217=2692@21/128,378=3988@22/56&28/138,379=3838@21/164,380=3746@21/136,381=4283@21/219,382=2278@22/83&28/47," ..
+    "383=1875@22/97&28/6,384=2633@22/108&27/21,385=4578@23/105&29/80&33/35;216:217=4954@21/72&27/85,378=712@29/36,379=6159@21/108&27/85," ..
+    "380=6067@21/80&27/85,381=6603@21/163&27/85,382=2754@29/118&33/31,383=3941@22/35&27/85,384=2562@23/76&28/11,385=1983@29/88;217:378=5437@21/72&28/138," ..
+    "379=2120@20/43,380=2028@20/15,381=2565@20/99,382=3881@21/89&28/47,383=2059@22/108,384=3977@21/124&27/21,385=5922@22/121&29/80&33/35;" ..
+    "378:379=6642@21/108&28/127,380=6549@21/80&28/127,381=7086@21/163&28/127,382=3331@29/155&33/32,383=4423@22/35&28/127,384=3044@23/76&29/53," ..
+    "385=2298@29/121;379:382=5086@21/124&28/47,384=5182@21/160&27/21,385=7127@21/157&29/80&33/35;380:382=4994@21/96&28/47,384=5090@21/132&27/21," ..
+    "385=7035@22/129&29/80&33/35;381:382=5531@21/180&28/47,384=5626@21/215&27/21,385=7572@21/212&29/80&33/35;382:383=2944@22/52&28/47," ..
+    "384=2902@22/52&27/68,385=4324@28/193;383:384=2830@22/103&27/21,385=4775@23/100&29/80&33/35;384:385=3061@22/60&29/80&33/35;#4#48:221=33+," ..
+    "223=3376@47/19&52/78,378=112+,386=6648@47/19&54/192;#5#119:120=862@37/26&48/55;120:121=488@41/44,122=666@41/62,338=873@37/56&44/25,339=720@36/64;#6#" ..
+    "37:125=136+;124:125=690+;125:126=722@51/36,342=759;#7#55:127=15+,128=1252@54/58&60/31,343=665@58/38,344=2651@53/61&61/34&66/23;" ..
+    "128:343=1396@56/53&61/25;#8#21:75=553@14/10,76=754@14/14,89=714,97=553@14/10,226=186+,227=1674@15/85,228=1959@15/82&21/23&32/13,229=871@14/21," ..
+    "230=1974@16/109&21/6,379=2432@17/129,380=2511@15/92,381=2632@17/124;75:76=341@14/23,89=300@14/9,97=0+,226=580@14/10;76:89=288@14/12,97=341@14/23," ..
+    "226=780@14/14,228=2155@15/94&21/23&32/13,229=1078@13/17&17/16;89:97=300@14/9,226=740;97:226=580@14/10;226:227=1721@15/85,228=2004@15/82&21/23&32/13," ..
+    "229=916@14/21,230=2020@16/109&21/6,379=2478@17/129,380=2558@15/92,381=2679@17/124;227:228=3028@15/196&20/50&32/13,229=2115@14/83&19/35,230=687@19/23," ..
+    "379=1073@19/28,380=961@18/7,381=1454@18/45;228:229=1191@14/93,230=3457@15/206&21/56,379=3915@14/127&18/148,381=4115@14/127&19/143;" ..
+    "229:230=2544@14/61&19/68,379=3002@14/61&18/81,380=2999@14/83&19/42,381=3203@14/61&19/77;230:379=594@19/26,380=739@20/16,381=878@20/14;#9#" ..
+    "111:231=503+,232=523+,233=728,387=909;231:232=983,233=679+,387=925;232:233=738,387=824;233:387=388+;#11#29:234=76+,236=2134@35/182,237=1872@34/164," ..
+    "389=1365@35/108,391=2559@31/58&37/133&47/20,392=1239@33/54;234:235=2904@33/83&37/122,236=2125@35/182,237=1862@34/164,238=2770@32/74&39/121," ..
+    "388=3466@35/236,389=1356@35/108,391=2550@31/58&37/133&47/20,392=1229@33/54;235:237=1897@35/133&40/24,389=3035@35/230&41/10;236:237=2506@37/213;" ..
+    "237:238=2421@35/130&40/63,388=2459@35/163&40/24,389=2319@34/204,390=2449@35/130&40/63,391=2526@34/66&39/146,392=1642@35/128;" ..
+    "238:392=2991@34/133&40/86;#12#4:109=409+,129=1681@6/13,130=2984@5/69&11/27,131=2196@11/60,132=1350,149=40+,150=329+,151=487+,152=370+," ..
+    "347=3556@8/32&13/37,348=3147@8/32&13/37;109:129=1647@6/13,130=2950@5/69&11/27,131=2162@11/60,132=1316,150=267+,151=567+,152=317+,347=3522@8/32&13/37," ..
+    "348=3114@8/32&13/37;129:130=1592@5/60&10/13,131=1082@7/19&11/46,132=798@7/28,150=1821@6/13,151=1544@6/13,152=1544@6/13,347=2806@8/59&13/37," ..
+    "348=2397@8/59&13/37;130:131=1188@6/13,132=2153@6/88&10/13,150=3124@5/69&11/27,151=2847@5/69&11/27,152=2847@5/69&11/27,347=4003@7/126&12/66," ..
+    "348=3594@7/126&12/66;131:132=1470@10/74,150=2337@11/60,151=2060@11/60,152=2060@11/60,347=3591@11/143,348=3182@11/143;132:150=1490,151=1213,152=1213," ..
+    "347=2326@8/32&13/37,348=1918@8/32&13/37;149:150=324+,151=482+;150:151=421+,152=492+,347=3697@8/32&13/37,348=3288@8/32&13/37;151:152=792," ..
+    "347=3420@8/32&13/37,348=3011@8/32&13/37;152:347=3420@8/32&13/37,348=3011@8/32&13/37;347:348=1408;#13#386:396=3538@11/92,398=3955@11/132," ..
+    "400=4111@11/163;393:397=117;#14#9:133=120+,135=1746@22/85&28/63,345=418+,349=700@22/12,350=841@26/51,352=1492@21/41&26/67&31/10,354=949@30/17;" ..
+    "133:135=1763@26/88,349=722@22/12,350=857@26/51,352=1508@21/41&26/67&31/10,355=1494@27/30&31/2,356=2055@25/68&29/37,357=2117@20/21&26/61," ..
+    "358=2217@25/80;134:135=665@23/11&32/46,350=1813@22/112&26/9&32/46,351=546@23/11&32/30,352=1008@20/26&25/15&32/46,353=264+,355=1643@24/53&29/25&35/11," ..
+    "356=1233@23/15&29/46&35/11,357=839@21/29&29/23&35/11,358=481@24/37,359=278+;135:345=2084@22/85&28/63,349=1707@23/152,350=1202@22/97&26/14," ..
+    "351=318@33/21,352=397@21/17&26/14,353=881@23/11&32/46,354=2103@23/160,355=1278@25/74&31/2,356=1150@25/38&30/23,357=982@23/49,358=732@22/10&31/56," ..
+    "359=896@23/11&32/46;345:350=1179@26/51,352=1830@21/41&26/67&31/10,355=1925@27/30&31/2;349:355=1868@22/12&26/32&33/36;350:355=1681@22/12&26/45&34/27;" ..
+    "351:355=1539@25/74&33/24;352:355=1566@20/12&26/105;354:355=2264@21/20&26/32&33/36;355:358=1462@24/64&31/2;#15#27:73=419+,245=241+,247=424+,402=2979," ..
+    "406=1535;73:249=2968@43/121&50/39,402=2729,406=1337;245:247=270+,249=2571@43/123&50/39,406=1697;246:247=820@37/24,248=2008@39/81," ..
+    "249=2799@39/62&44/83&50/39;247:248=2447@39/72,249=2378@43/121&50/39,405=1711@39/83,406=1829;248:249=1668@40/91&46/9,404=2250@39/118,405=2873@39/140," ..
+    "406=3350@39/72;249:402=4969@44/125,404=3126@39/233,405=3690@37/46&43/158&50/39,406=2186@44/140;#16#51:65=1595@59/118,66=744@58/49," ..
+    "67=2084@56/62&61/24,137=14+,139=2224@56/62&61/24,360=3041@56/39&64/35&69/23,361=3065@56/79&61/24;64:140=1451@57/118&66/15;65:67=1735@55/67&59/57," ..
+    "140=146@58/9,361=2716@56/84&61/26;66:67=1502@56/120,361=2483@56/103;67:361=1193@55/17;138:139=2146@55/78,361=1099@54/27;139:361=1379@55/31;#17#" ..
+    "142:143=864,144=1524@6/18,145=875@6/18,146=1226@6/18,349=1672@6/18&13/41,350=1156@7/34&12/18,351=780@9/42,352=695@9/42,353=1143@6/32&12/10&19/18," ..
+    "363=583@6/19,364=1037@8/79,365=1101@6/32&12/10&20/12;143:144=1661@11/65,145=1213@11/38,146=1442@10/50,350=1621@10/69,351=1578@9/42,352=1410@9/56," ..
+    "353=1897@6/68&12/10&19/18,363=1012@7/50,364=1726@8/112,365=1856@6/68&12/10&20/12;144:145=695,146=380+,349=687@13/30,350=811@12/30," ..
+    "352=1564@9/35&14/16,362=686@10/17,363=1954@6/36;145:146=399,349=920@13/41,350=487@11/21,351=1279@9/52,352=1013@9/20&14/16,353=1759@9/61&19/18," ..
+    "362=1145@10/16,364=1781@7/92&12/21,365=1752@9/71&20/12;146:349=639@13/30,350=489@12/28,351=1561@9/68,352=1241@9/35&14/16,353=2040@9/76&19/18," ..
+    "362=784@10/16,363=1735@6/36,364=2084@8/116,365=2033@9/87&20/12;349:362=809@11/52,364=2531@8/116&13/41;350:362=1116@11/46,364=2014@9/134;" ..
+    "351:363=1190@8/60,364=900@7/41&12/12;352:362=1968@9/52&14/16,363=1237@8/61,364=1125@7/78;353:363=1359@7/56&12/10&19/18,364=753@6/23&20/36;" ..
+    "363:364=1144@7/94,365=1313@7/56&12/10&20/12;364:365=697@6/23&20/29;#18#49:252=4267@51/247&56/62,254=928@53/29&57/13,255=929@52/43," ..
+    "412=1026@53/29&58/23;252:253=329@48/16,255=3906@51/263;253:382=311+;254:255=1247@53/51&57/14;255:412=1345@53/52&58/23;#19#26:87=4024@43/172," ..
+    "259=2150@43/101,260=3851@43/172,388=5864@42/139&46/46,413=38+;33:86=231+,87=1933@49/52,258=214+,259=4035@43/64&48/64&52/10,260=2102@49/57," ..
+    "388=4060@48/70;86:87=2012@49/52,258=367+,259=4055@43/64&48/64&52/10,260=2122@49/57,388=4080@48/70;87:258=1851@49/52,259=2227@43/80,260=269+," ..
+    "388=2516@48/42;258:388=4028@48/70;259:260=2055@43/80,388=4067@43/64&47/30;#20#11:96=470@32/14,147=135+,324=1561@24/118,325=969@24/79,326=998@25/48," ..
+    "327=1041@25/44,328=1504@24/124,329=755@23/50,334=1303@27/90,335=1001@26/45,366=1482@23/81&29/17,367=1739@26/137;96:147=385@32/14," ..
+    "324=1960@22/39&27/86&32/14,326=1375@25/61&32/14,327=1418@25/56&32/14,329=1166@24/43&32/14,334=1547@27/90&32/14,335=1189@26/45&32/14," ..
+    "366=1708@23/94&30/32,367=2061@26/120&32/14;147:324=1643@22/37&27/86,329=856@24/43,334=1283@27/90,335=925@26/45,366=1523@23/81&29/17,367=1744@26/120;" ..
+    "324:325=1659@24/125,326=2188@25/177,327=2231@25/173,329=1945@24/150,366=2782@22/105&26/91,367=1151@26/59;325:328=1601@22/92&26/39," ..
+    "334=1629@22/105&27/51,335=1542@22/63&26/64,366=2074@23/119&27/27,367=1894@22/60&26/102;326:328=2131@22/76&26/108,334=2124@26/138,335=1944@26/93," ..
+    "367=2391@25/206;327:328=2173@22/76&26/103,334=2166@26/134,335=1987@26/89,366=1037@22/43,367=2434@22/62&26/139;328:329=1888@24/156," ..
+    "366=2725@22/119&26/84,367=1396@25/95;329:335=1701@25/89,366=1208@22/40&26/18,367=2148@25/178;334:366=2702@24/134&29/54,367=711@26/40;" ..
+    "335:367=1291@25/99;366:367=2985@22/105&26/120;#22#6:153=125+,154=1954@13/36&19/49&29/25,155=999@13/34,156=793@13/36,157=1156@13/41&29/25," ..
+    "339=839@13/50,347=922@12/30,348=836@14/28,368=1078@13/52,369=964@12/51;153:155=1019@13/34,347=1010@12/30,369=1052@12/51;" ..
+    "154:155=1860@14/60&20/77&25/8,157=857@19/58,339=1569@14/19&19/49&29/18,347=2697@12/61&19/49&29/25,369=2499@12/83&19/49&29/25;" ..
+    "155:157=1583@14/49&20/50&25/8,339=1603@13/72,347=1024@13/43,369=825@13/43;156:157=1661@14/64&29/25,339=1344@14/65,348=411@11/10,368=456@11/16;" ..
+    "157:339=771@14/23&29/18,348=1703@15/55&29/25,368=1946@14/80&29/25,369=2045@12/87&29/25;339:348=1386@15/56,368=1628@14/81,369=1727@12/96;347:369=440+;" ..
+    "348:368=700@11/26;#23#39:46=1098,262=1142,263=306+,411=934@54/47;46:262=546+,263=1357,411=1551@54/47;#25#94:415=3231@11/258," ..
+    "421=1964@10/60&14/44&19/14;389:415=3290@11/258,417=3537@11/268,421=2023@10/60&14/44&19/14;415:416=3008@11/258,417=2108@6/42&11/124,419=2071@11/206," ..
+    "420=1564@11/157,421=1534@10/140;416:421=1742@10/60&14/44&19/14;417:421=2466@8/76&12/144;418:421=1340@9/50&13/71;419:421=1042@11/90;" ..
+    "420:421=749@8/36&68/11;421:422=1145@11/100;#26#394:395=224!;#27#3:158=211+,159=573@16/28,343=1038@19/14&23/8,354=777@16/45,362=640@16/33," ..
+    "370=2181@24/77&29/10,371=1066@19/14;158:343=898@19/14&23/8,370=2041@24/77&29/10,371=926@19/14,372=3196@24/77&29/10;159:354=353@16/28,362=230@16/15;" ..
+    "#28#71:91=1669@40/72,160=282+@40/12,161=1458@40/62,162=1596@40/69,163=2251@40/98,164=1952@40/81,340=3328@40/146,370=3225@40/142,371=3533@40/156," ..
+    "373=1726@40/62;91:162=170+@40/6;160:161=1627@40/69,162=1766@40/77;161:163=1232@40/53,164=907@40/40,340=2272@40/99,370=2771@40/121,373=2329@40/90;" ..
+    "162:373=2686@40/107;#29#58:107=736@48/46&53/7,165=36+,166=1912@47/136&53/16,341=1802@47/107&53/16,344=1240@50/78,368=2023@48/86&53/16;" ..
+    "106:166=1349@47/108;107:166=1411@47/123;166:341=658@48/44,344=1221@48/83,368=1468@46/68;#31#57:281=358+,282=1399@59/76,283=1234@59/69&66/17," ..
+    "284=1440@57/46&61/38&70/23;282:284=2360@56/26&60/154;283:284=1354@61/131;#32#330:331=506@19/7,366=1382@20/10;331:366=1413,374=2029@17/63&21/34&26/20;" ..
+    "332:366=2002@19/42;366:374=2820@15/42&22/69&26/20;#33#28:285=2881@18/61&23/57&28/18,383=4773@20/247&28/18,392=3247@19/5&24/101&29/91," ..
+    "416=4631@18/111&23/57&28/18,425=4843@18/111&23/57&28/18;285:383=2066@21/143,392=2890@18/45&25/79&31/47,416=1924@17/50,425=2135@17/50;" ..
+    "383:392=4781@19/134&24/107&30/73,416=3529@19/136&23/55,425=3740@19/136&23/55;392:416=4640@17/95&25/79&31/47,425=4851@17/95&25/79&31/47;416:425=1073;" ..
+    "#34#1:88=1387,170=914,171=739,172=626+,173=691+,174=672+,321=617+,363=562+;88:170=1900,171=1460,172=1158,173=939,174=940,321=1149,363=1548;" ..
+    "108:170=1288;170:171=1314,172=1139,173=1205,174=1186,321=1130,363=475+;171:172=1026,173=589+,174=1073,321=1017,363=962;172:173=645+,174=287+," ..
+    "321=151+,363=787;173:174=618+,321=636+,363=853;174:321=278+,363=834;321:363=778;#35#15:78=416+,175=134+;78:175=334+,177=4295@32/76&42/43," ..
+    "178=3981@36/79&42/43,356=4523@31/77&35/14&42/43,375=5448@35/100&42/43;176:177=737@31/34,178=910@30/40&35/41;177:178=809@31/51&37/13,355=333+," ..
+    "356=1529@31/100,375=2794@31/47&36/68;178:355=883@31/51&37/13,356=1712@31/97&35/34,375=2967@31/37&36/109;#36#180:181=439@45/27,346=975@38/48," ..
+    "372=1506@38/93&42/37,373=2190@40/171;181:182=419@44/31,346=675@37/34,372=1553@38/70&43/64,373=2236@38/44&42/131;182:346=905@37/40," ..
+    "373=2136@37/20&41/97&45/33;372:373=1195@41/26;#37#31:290=168+,291=1666@45/121&49/13,292=1233@41/33,293=1382@41/48,402=4652@41/33," ..
+    "423=10769@45/74&50/161&58/138,426=480+,427=2591@48/233;290:292=1297@41/33,293=1446@41/48,426=461+;292:426=1427@42/40;293:426=1576@41/55;" ..
+    "402:426=4846@42/40;#38#22:110=280+,296=220+;77:296=303+;110:296=239+;294:295=1044@8/32,297=743@8/46,298=1876@7/113,387=1587@9/49;295:297=1079@7/46," ..
+    "298=2437@8/145,387=2149@8/81;297:298=2147@8/159,387=1858@8/95;298:387=1054@11/48;#39#63:384=3151!@13/65&20/46,397=3698!@16/188&21/32&27/17," ..
+    "399=3266@16/173&21/32&27/17,401=3310@16/184&21/32&27/17,404=1957@18/70,405=2009@18/94&27/11;79:404=1859@18/70,405=1911@18/94&27/11," ..
+    "417=3146@18/183&22/20;299:384=3142!@13/65&20/46,397=3689!@16/188&21/32&27/17,399=3258@16/173&21/32&27/17,401=3302@16/184&21/32&27/17,404=1893@18/70," ..
+    "405=1945@18/94&27/11,417=2946@18/183&22/20,425=3505@16/125&25/11,428=4833@17/36&22/264&27/32;384:385=3065!@17/138&27/17,396=2944!@12/24&18/99&27/17," ..
+    "397=2983!@17/138&27/17,398=2560!@14/26,399=2551!@17/124&27/17,400=2862!@14/47&19/14,401=2595!@17/135&27/17,403=5711!@14/117&21/150&26/55," ..
+    "417=4315!@12/32&18/125&23/74,425=2502!@18/179&25/11,428=6654!@14/117&21/214;385:396=1715!@11/16&16/30,397=173!,399=862!@14/26,401=587!@16/9;" ..
+    "396:397=1632!@11/16&16/30,398=957!@11/14,400=1369!@11/15&17/32,425=4196@11/14&17/106&25/11;397:399=779!@14/26,401=504!@16/9,425=4235!@17/303&26/28;" ..
+    "398:403=4940@19/192&25/172,417=3967@12/29&16/136&22/78,425=3346@17/120&25/11,428=5904@17/65&22/276&27/32;399:403=6352@15/221&20/167&26/72," ..
+    "417=5169@16/285&22/78&27/17,425=3803@18/289&26/28,428=7317@12/29&16/273&23/168;400:417=3713@11/8&18/193&22/20,425=3648@11/8&17/147&25/11," ..
+    "428=5651@11/8&19/175&24/166;401:403=6396@12/29&16/284&24/158,417=5214@16/296&22/78&27/17,425=3847@18/300&26/28,428=7361@12/29&16/284&23/168;" ..
+    "403:404=4035@17/40&22/165&26/86,405=4087@19/143&25/183,425=4804@17/205&23/204,428=1350@25/50&33/11;404:417=3288@19/195,425=4747@17/221&25/11," ..
+    "428=4999@17/40&22/229&27/32;405:417=3340@19/219&27/11,425=4799@17/245&26/22,428=5051@20/159&24/177;417:425=3408@17/219&23/74,428=2744@24/155;" ..
+    "425:428=5747@17/205&22/213;#40#35:186=66+;186:360=6704@46/188&51/11&56/15,367=714,376=1297@44/32;360:367=7035@46/188&51/11&56/15," ..
+    "376=7074@45/180&51/11&56/15;367:376=1633@44/32;#41#102:303=2902@28/118&34/81,426=3380@28/118&34/113&43/16;103:428=76@30/6;104:303=1932@27/84&35/52," ..
+    "426=2410@27/84&34/84&43/16;#42#98:100=959!@9/23&13/32&68/11,419=1079!@8/51&13/50,420=493!@8/13&68/3,421=82;100:420=546@12/43&68/8;" ..
+    "418:420=865@11/74&68/8,421=1420!@9/68&14/61;419:421=1088!@8/36&13/50;#43#374:377=1973@9/103&14/16;#46#50:197=43+,198=764@58/21,200=1009@58/34&65/9," ..
+    "201=1225@58/36&65/9,333=136+,376=1333@55/40;197:200=1008@58/34&65/9,361=1798@58/23&65/9,376=1332@55/40;198:333=858@58/21;333:361=1849@58/23&65/9;#47#" ..
+    "2:203=181+,204=989@16/16&20/6&24/42,205=612,206=861@11/13,207=1432@16/39&22/28,357=523@21/9&29/21,358=509@17/11&22/10,359=592@12/29,364=934@11/10," ..
+    "365=717@12/29,375=1855@16/30&22/59;203:204=1051@18/16&24/42,205=504,206=763@11/13,207=1447@17/39&23/22,358=639@22/10,359=549@20/17,364=836@11/10," ..
+    "365=674@20/17,375=1877@17/24&22/59;204:205=1486@18/16&24/42,206=1745@11/13&18/16&24/42,207=1087@17/23&25/20,357=1106@12/8&20/40&25/20," ..
+    "358=1345@12/8&19/59&27/31,359=1531@18/25&24/50,364=1818@11/10&18/16&24/42,365=1656@18/25&24/50,375=1004@21/17&26/21;205:206=486@11/32&18/10," ..
+    "207=1845@11/11&17/100&28/18,357=1084@15/44,358=929@15/44,359=512@13/34&18/3,364=559@11/29&18/10,365=637@13/34&18/3,375=2275@11/12&17/35&23/75;" ..
+    "206:207=2095@11/13&17/39&23/22,357=1227@11/13&16/20,358=1072@11/13&16/20,359=470@13/36,364=161,365=595@13/36,375=2525@11/13&17/24&22/59;" ..
+    "207:357=1702@12/7&19/63,358=1850@17/54&22/39,359=1927@18/48&23/30,364=2168@11/10&17/39&23/22,365=2051@18/48&23/30,375=1007;357:364=1301@12/18&17/12;" ..
+    "358:364=1146@12/18&17/12,375=2235@17/45&22/69;359:364=543@13/34,375=2357@18/39&22/61;364:365=668@13/34,375=2598@11/10&17/24&22/59;" ..
+    "365:375=2481@18/39&22/61;#48#5:72=403+,74=323+,208=139+,210=2582@23/116,211=3019@23/95&28/59&36/8,212=2837@23/137,337=2375@22/16&27/97;72:74=296+," ..
+    "208=498+,337=2692@22/16&27/97;74:208=429+,211=3244@23/95&28/59&36/8,337=2473@22/16&27/97;208:210=2609@23/116,211=3046@23/95&28/59&36/8," ..
+    "212=2864@23/137,337=2314@22/16&27/97;209:210=2563@23/92,211=3283@23/102&36/8,212=2490@23/72,369=2953@23/83;210:211=916@25/22&36/8,212=405@22/19," ..
+    "369=2271@23/105;211:212=889@24/30&36/8,337=1599@24/28&29/74&36/8,369=2991@23/114&36/8;212:337=1631@24/56&29/79,369=2198@23/84;#49#40:313=431+," ..
+    "314=2571@55/26,315=922,412=3043@55/93&60/15,414=3636@62/19&68/179;313:315=868;314:315=2150@55/26;315:412=2622@55/93&60/15,414=4295@62/19&68/179;",
+  walkH = "#1#92:325=1989@26/24&36/83,326=1364!@25/33,327=925@25/8,329=1328@26/24&33/18,331=1078!@25/2&37/19,332=1917@16/10&26/67;325:327=1137@26/16&36/83," ..
+    "328=1513@34/73&52/8,329=917@36/55&69/12,332=1664@16/10&26/40&36/64,333=1372@34/37;326:331=477@25/17;327:332=1065@16/10&26/60;" ..
+    "328:329=2161@36/140&52/8&69/12,332=2908@24/50&36/149&52/8;329:332=1261@16/10&26/37&35/34,333=2020@36/105&69/12;332:333=2767@16/10&26/40&36/113;#2#" ..
+    "13:115=2785!@32/68&38/42&49/37,117=654@32/14&40/24,118=107+,334=2139@34/127&41/33,335=2495@34/158&41/15;114:115=2630!@35/35&48/30&52/7," ..
+    "117=3299@34/119&41/32,118=3460@33/109&38/22;115:117=2522!@34/130&39/13&49/37,334=1302!@33/46&48/30&52/7,335=1076!@35/48&48/30&52/7," ..
+    "336=2505!@33/84&39/20&49/37,337=2909!@29/14&35/35&46/61;117:334=1876@34/117&41/18,335=2232@34/148,336=2127@32/26&37/109,337=3578@30/25&34/109&42/55;" ..
+    "118:336=2198@32/31&37/86,337=3739@33/123&38/22&43/24;335:336=2605@33/81&37/65;#3#44:45=4757@21/117&27/30,218=34+,220=4725@21/144&28/6," ..
+    "378=6427@21/144&29/54,379=1037@20/19,380=1615@20/71,381=1295@20/87,382=4839@21/117&28/104,383=3122@21/152,384=5066@21/169&27/27," ..
+    "385=6787@21/169&30/64;45:219=99+,220=361+,378=1905@29/49,379=5004@21/108&27/30,380=4911@21/80&27/30,381=5448@21/163&27/30,382=2192@27/111," ..
+    "383=2767@22/13&26/76,384=1360@23/84,385=2275@20/25&30/59;219:220=425+,378=1931@29/49,385=2301@20/25&30/59;220:378=1950@29/49,379=4972@21/135&28/6," ..
+    "380=4880@22/107&28/6,381=5416@21/191&28/6,382=2160@27/111,383=2735@25/93,384=1109@23/84,385=2323@20/25&30/59;378:379=6674@21/135&29/54," ..
+    "380=6582@22/107&29/54,381=7119@21/191&29/54,382=3331@29/150&33/32,383=4438@24/70&28/72,384=2879@23/72&29/55,385=2201@29/58;" ..
+    "379:382=5086@21/108&28/104,384=5313@21/160&27/27,385=7033@21/160&30/64;380:382=4994@21/80&28/104,384=5221@21/132&27/27,385=6941@21/132&30/64;" ..
+    "381:382=5531@21/163&28/104,384=5757@21/215&27/27,385=7478@21/215&30/64;382:383=2980@22/13&27/150,384=3023@22/52&27/79,385=4221@20/25&28/154&33/16;" ..
+    "383:384=2967@22/81&26/72,385=4797@23/109&29/66&33/16;384:385=2880@23/57&29/80&33/35;#4#36:221=1388@48/16,222=1851@49/133&54/28&61/10," ..
+    "223=2894@48/28&52/82,224=1917@48/20&52/118,225=120+,378=1397@48/16;221:223=3407@47/19&52/78,225=1339@48/16,378=144+,386=6679@47/19&54/192;" ..
+    "223:225=2875@47/20&52/78;225:378=1348@48/16,386=6220@47/20&54/192;#5#17:119=753@40/31&48/16,121=1138@40/39&48/41,123=62+,338=2076@37/59&43/54&48/65," ..
+    "339=1923@37/67&42/30&48/65,341=588@41/5&48/15;121:123=1151@40/39&48/41;122:123=1468@41/74&49/34&63/18;123:341=564@41/5&48/15;#6#" ..
+    "124:125=690@48/8&53/30;125:126=722@52/60,342=759@48/8&53/30;#7#54:128=19+,343=1380@56/53&61/25;#8#97:379=3287!@16/122,380=3367!@16/142&21/13," ..
+    "381=3488!@16/117;#11#30:240=227+;235:239=1383@34/15&38/88,240=792@38/30;236:239=1185@33/46&37/31,240=2780@34/66&39/98&43/16;238:239=1241@33/22&39/46," ..
+    "240=1816@33/2&39/93&43/33;239:240=1829@33/16&38/88,388=1903@34/69&38/51,389=1701@35/102&41/42,390=1268@33/22&39/46,391=1258@33/19&39/56," ..
+    "392=1794@35/108&40/22;240:388=1369@37/84,390=1843@33/2&39/93&43/33,391=2320@34/44&39/89&43/16,392=3421@36/227;#12#323:347=4923!@8/105&12/136," ..
+    "348=4475!@8/105&12/136;347:348=1408!;#13#80:82=47+,241=1246@10/15,244=482@10/20,386=2183@12/39,393=2420,394=629+,395=428+,397=2402,399=1018@11/37," ..
+    "401=934;241:242=1227@7/94,243=1627@6/38&11/15,244=903,386=3250@12/46,393=3229,395=1237,396=1007@8/36,397=3212,398=1036@10/72,400=1105@11/67&19/9;" ..
+    "242:243=1016@8/20,386=4338@6/77&11/63,398=2165@9/158,400=2234@7/89&12/64&19/9;243:386=4738@6/38&12/61,396=2563@8/90,398=2536@9/126," ..
+    "400=2605@7/57&12/64&19/9;244:386=2586@12/51,393=2420@11/5,394=552@11/5,395=428@11/5,396=987@11/46,397=2402@11/5,398=1389@11/86,399=621@12/34," ..
+    "400=1545@9/58&13/59,401=675@12/36;393:395=2077,397=117+,399=1959@11/37,401=1810;395:397=2059;396:397=2526@10/62;397:399=1942@11/37,401=1793;#14#" ..
+    "136:345=225+,349=783@20/8,350=1071@23/48,351=2312@23/150&33/21,352=1794@23/120,353=2875@21/7&28/127&35/27,354=903,355=2010@29/64," ..
+    "356=2506@25/84&31/64&35/16,357=2568@20/21&26/63&32/56,358=2668@25/82&31/40&35/16,359=2890@21/7&28/127&35/27;345:350=1179@24/39&30/25," ..
+    "351=2347@21/62&26/76&31/53,352=1830@22/68&29/71,353=2910@21/7&28/127&35/27,355=2011@29/64,356=2507@25/84&31/64&35/16,357=2569@20/21&26/63&32/56," ..
+    "358=2669@25/82&31/40&35/16,359=2925@21/7&28/127&35/27;349:353=2534@23/162&32/46,355=1899@22/12&28/42,358=2385@24/94&33/34,359=2548@23/162&32/46;" ..
+    "350:353=2029@22/112&26/9&32/46,355=1712@26/83&34/27,359=2043@22/112&26/9&32/46;351:354=2367@21/93&25/67&33/21,355=1539@25/82&32/35;" ..
+    "352:355=1566@20/12&25/70&29/53,356=1509@20/12&25/58&30/23;353:354=2930@22/170&32/46,355=1858@23/30&28/44&34/20;354:355=2295@21/20&28/42," ..
+    "358=2781@24/102&33/34,359=2944@22/170&32/46;355:358=1462@23/42&28/20&33/11,359=1873@23/30&28/44&34/20;#15#42:246=1357@38/61,250=52+," ..
+    "402=6044@36/28&40/58,404=1599@38/97,405=2223@39/120,406=3471@36/28&40/58;246:247=922@37/40,248=2008@37/90&42/21,251=1641@37/27&69/24;" ..
+    "247:248=2737@37/98&42/21,251=1790@37/15&69/21,402=4194@41/18,405=1809@39/30&55/19,406=2074@41/18;248:250=935@38/19,402=6078@40/126&48/70," ..
+    "404=2250@37/112&42/36,405=2873@39/170,406=3350@41/163&46/84;251:404=1911@36/20&41/15&69/24,405=1723@41/16&69/24;#16#52:65=1502@59/115,66=651@58/45," ..
+    "67=1991@56/69&61/24,137=132,139=2218@56/69&61/24,141=2433@56/63&60/39,360=3062@56/46&64/35&69/23,361=2973@55/87&60/39;65:67=1735@55/71&59/57," ..
+    "141=2176@58/114&68/18,361=2716@55/88&60/40;66:67=1502@56/125,141=1943@56/96,361=2483@56/120;67:141=578@55/10,361=1193@55/34;137:139=2236@56/62&61/24," ..
+    "360=3054@56/39&64/35&69/23;138:141=1422@55/81,361=1099@54/42;139:141=745@55/24,361=1379@55/48;141:361=683@55/34;#17#349:362=830@11/56," ..
+    "363=2403!@7/108&13/41,364=2622!@8/120&13/57;350:362=1116@10/52,363=1889!@7/108&12/18,364=2106!@8/120&12/34;351:362=2325@10/101,363=1200!@8/84," ..
+    "364=1158!@8/72;352:362=1998@9/52&13/33,363=1309!@8/86,364=1329!@7/92;353:362=2817@9/93&13/17&19/18,363=1384!@7/61&12/10&19/18,364=1252!@20/34;" ..
+    "362:363=2589!@6/49&11/118,364=2978!@8/137&13/34,365=2822@10/120&20/12;363:364=1215!@7/78,365=1338!@7/61&12/10&20/12;364:365=1206!@7/53&12/10&20/12;" ..
+    "#18#38:256=50+;252:256=2342@49/100&53/51&58/20,257=454@49/33;254:256=3495@52/197&58/39,257=4546@51/199&56/87;256:257=2302@50/84&56/43;" ..
+    "257:382=846@48/49;#19#34:261=58+,413=1154@43/64;260:261=2699@43/116;261:388=4712@44/129;#20#10:96=1816@25/69&35/28,148=94+,324=954@25/49," ..
+    "325=266@22/16,326=1369@25/99&29/9,327=1412@25/104,328=494@22/24,329=1126@24/80,334=1293@22/32&27/60,335=1318@22/17&26/71,366=2060@23/94&28/72," ..
+    "367=1387@22/9&26/67&43/17;96:148=1851@25/69&35/28,324=2129@21/23&25/84&35/28,326=1958@25/67&29/38&35/30,327=2000@25/63&29/38&35/30," ..
+    "328=2127@22/89&28/34&35/28,329=1813@25/59&30/29&35/30,334=1612@26/72&35/28,335=1217@25/27&35/28,366=2044@22/34&26/28&32/78," ..
+    "367=2151@25/86&35/28&43/17;148:324=914@25/49,326=1409@25/99&29/9,327=1452@25/104,328=492@22/24,329=1166@24/80,334=1253@24/80&29/24," ..
+    "335=1315@22/17&26/83,367=1346@25/72&43/17;324:326=2136@25/150&29/9,327=2178@25/155,329=1893@24/132,366=2827@23/120&27/97,367=1151@25/43&43/17;" ..
+    "325:328=697@22/40,366=2172@23/113&28/72;326:334=2124@22/94&27/101,335=2033@25/122&29/21,367=2391@22/62&26/127&43/17;327:334=2166@22/94&27/96," ..
+    "335=2075@26/139,366=1037@22/40&29/32,367=2434@22/62&27/122&43/17;328:367=1396@25/78&43/17;329:335=1790@24/104&29/12,366=1212@22/36&28/47," ..
+    "367=2148@25/162&43/17;334:366=2815@24/138&29/108,367=711@26/24&43/16;335:366=2657@24/126&29/75,367=1291@25/82&43/17;366:367=3082@22/99&27/147&43/17;" ..
+    "#22#339:347=1729@13/48&30/60,348=1386@15/56&30/18,368=1628@14/65&31/24,369=1727@12/56&30/71;347:348=1713@13/33&30/75,368=1955@13/41&31/81," ..
+    "369=440@30/31;348:368=700@11/8&31/29,369=1755@13/42&30/85;368:369=1997@13/50&31/92;#23#47:53=1054,262=550+,263=1361,411=1555@54/47;53:262=1094," ..
+    "263=591+,411=629@54/47;#25#94:269=2899@11/172,270=4227@9/198&13/42,271=238+,415=3138@10/197,421=1736@8/34&12/44;269:270=1762@8/78,271=2837@11/172," ..
+    "415=949@10/50,416=2677@11/172,417=1196@7/19&12/62,418=1817@10/128,419=1739@11/120,420=1237@11/71,421=1534@11/80,422=1658@11/111;" ..
+    "270:271=4164@9/198&13/42,415=1486@9/81,416=4004@9/198&13/42,417=2694@6/75&11/102,418=3235@6/29&10/222,419=3107@9/196,420=2600@6/31&10/109," ..
+    "421=2623@9/162,422=3027@6/29&11/204;271:389=192+,415=3075@10/197,416=802,417=3415@11/268,418=1316@13/64,419=1203@12/52,420=1835@12/117," ..
+    "421=1674@8/34&12/44,422=1305@12/61;389:421=1795@8/34&12/44;415:416=2915@10/197,419=2071@9/153,420=1564@6/12&10/86,421=1534@9/119;" ..
+    "416:421=1514@8/34&12/44;417:421=2461@8/62&12/144;418:421=991@9/42&13/24;419:421=673@9/34;420:421=744@9/30;421:422=775@9/43;#26#19:274=206+,394=448+," ..
+    "395=388+;272:273=619+,274=1223,275=1088,276=883,393=975;273:274=894,275=759,276=850,393=943;274:275=837,276=1454,393=1547,394=399+,395=432+;" ..
+    "275:276=1320,393=1412;276:393=558+;394:395=224+;#27#343:354=2057@16/45&20/58,362=1946@19/56&23/47;354:370=2966@18/101&23/54&30/56,371=2085@18/96," ..
+    "372=4121@18/101&23/54&30/56;362:370=2855@18/89&23/54&30/56,371=1974@19/56&23/39,372=4010@18/89&23/54&30/56;#28#69:160=1595@40/69,161=34+," ..
+    "163=1199@40/53,164=874@40/40,340=2239@40/99,370=2739@40/121,373=2296@40/90;#29#59:107=700@48/42&53/7,165=145@48/11,341=1766@47/103&53/16," ..
+    "344=1204@50/74,368=1986@48/82&53/16;107:165=770@48/46&53/7;165:341=1836@47/107&53/16,344=1274@50/78,368=2057@48/86&53/16;#31#56:281=336+," ..
+    "282=1393@59/76,283=1176@59/69&66/17,284=1382@57/46&61/38&70/23;282:284=2360@56/26&60/123&68/25;283:284=1354@60/95&68/25;#32#7:167=213+," ..
+    "168=1009@12/68,169=1521@14/73&21/25&32/4,330=1786@11/24&16/67,331=2178@11/24&16/74&37/19,332=1730@11/24&17/83,366=2272@15/100&21/39,374=1726@12/131;" ..
+    "167:168=1155@12/68,169=1667@14/73&21/25&32/4,330=1932@11/24&16/67,331=2324@11/24&16/74&37/19,332=1876@11/24&17/83,374=1872@12/131;" ..
+    "168:169=1092@15/52&24/30&32/4,330=1790@12/16&17/60&23/54,331=2210@18/117&26/20&37/19,332=1642@15/63&21/54&26/20,366=2975@14/154&21/39,374=835@13/74;" ..
+    "169:330=873@20/53&32/4,331=1293@20/60&36/23,332=725@20/60&32/4,374=911@15/32&22/16&32/2;330:331=506@19/7&37/19;331:374=2029@17/63&23/54&37/19;#33#" ..
+    "24:286=267+,288=1529@18/22,392=1362@30/56;286:287=2228@17/72,288=1324@18/22,289=2436@20/149,383=2746@20/152,392=1492@30/56,416=2604@17/72;" ..
+    "287:288=1731@17/70&22/15,289=2842@19/136&23/51,416=471+,425=634+;288:289=1347@20/126,383=1657@21/130,416=2107@17/70&22/15;289:383=386+," ..
+    "416=3219@19/136&23/51;#35#14:78=309+,175=27+,322=110+;16:78=2985@32/12&42/43,84=155+,176=868@30/11&35/62,179=118+,355=1476@31/50&36/49," ..
+    "356=1510@31/18&35/45,375=2480@36/97;78:179=3026@32/12&42/43,356=4382@31/77&35/14&42/43;83:84=18+;84:176=935@30/11&35/62,179=188+," ..
+    "355=1543@31/50&36/49,356=1577@31/18&35/45,375=2547@36/97;176:179=817@30/11&35/62;179:355=1425@31/50&36/49,356=1459@31/18&35/45,375=2429@36/97;#36#" ..
+    "43:180=442@37/12&50/3,182=728@37/12&44/34&50/3,183=57@50/3,185=613@37/13&45/25&50/3;180:185=449@36/1&45/26,346=975@38/42,372=1464@40/89," ..
+    "373=2147@41/125;182:185=401@37/23,346=905@37/19,373=2136@36/16&41/97&45/33;183:184=1048@50/67&70/16,372=1072@41/78,373=1719@41/113;" ..
+    "184:372=1556@43/72,373=1614@43/61;185:346=661@37/4,372=1563@38/71&43/64,373=2246@38/45&42/130;372:373=1195@41/23;#37#32:290=166+," ..
+    "291=1809@45/121&49/13,292=1132@42/40,293=1281@41/55,402=4550@42/40,426=296+,427=2741@48/239;290:423=10855@45/74&50/161&58/138,427=2710@48/239;#39#" ..
+    "20:63=1490@15/16,79=1653@15/16,299=1453@15/16,300=27+,301=2233@17/79&22/68,302=1925@17/53,384=2052@13/12,385=3067@15/62,396=1757@13/46," ..
+    "397=2984@15/62,398=1630@14/45,399=2553@15/48,400=1878@11/8&18/58&31/10,401=2597@12/11&16/47,403=3681@16/39&21/134&26/55,404=2955@18/149," ..
+    "405=3007@18/122&27/11,417=2440@17/79&22/68,428=4646@17/87&22/143;61:301=76+,302=2826@18/85&23/50,403=1583@21/12&25/104,417=390+,428=2504@24/131;" ..
+    "63:384=3151@13/65&20/46,385=3161@17/63,396=1845@11/14&17/33,397=3079@17/63,399=2647@17/49,401=2691@17/60,404=1957@18/126,405=2009@18/99&27/11;" ..
+    "79:301=2869@18/143,404=1859@18/126,405=1911@18/99&27/11,417=3146@18/143;299:301=2668@18/143,302=3204@16/79,384=3142@14/28,404=1893@18/126," ..
+    "405=1945@18/99&27/11,417=2946@18/143,428=4833@17/36&22/256&27/32;301:302=2826@18/85&23/50,384=4156@16/91&22/68,398=3689@12/11&16/114&22/68," ..
+    "400=3436@11/8&18/153,404=2889@17/85&21/148,405=2941@16/60&21/147&27/11;302:384=2446@18/178,396=3307@11/14&16/74,397=4179@16/105,398=3185@16/88," ..
+    "399=3747@16/90,400=3487@11/8&16/116,401=3791@16/101,404=4356@17/211,405=4408@17/184&27/11,417=2985@18/85&23/50,425=110+;384:385=3065@17/138&27/17," ..
+    "396=2592@11/14&15/35,397=2983@17/138&27/17,398=2560@14/26,399=2551@17/124&27/17,400=2862@14/47&19/14,401=2595@17/135&27/17,417=4315@16/91&22/68;" ..
+    "385:396=1715@11/16&16/30,397=173+,398=2110@16/30,399=862@14/26,400=2567@11/1&17/62,401=587@16/9;396:397=1632@11/16&16/30,398=793@11/14," ..
+    "400=1251@11/15&17/32;397:398=2027@16/30,399=779@14/26,400=2485@11/1&17/62,401=504@16/9;398:399=1595@16/16,401=1639@17/27,403=4940@15/84&21/134&26/55," ..
+    "417=3967@12/11&16/114&22/68,428=5904@15/84&21/191;399:400=2053@11/1&16/48;400:401=2097@11/8&17/50,417=3713@11/8&18/153,428=5651@11/8&19/175&24/158;" ..
+    "403:404=4035@19/200&25/172,405=4087@19/174&25/183,428=1350@25/43&33/11;404:428=4999@16/68&22/274&27/32;405:428=5051@16/60&22/257&27/43;" ..
+    "417:428=2744@24/148;#40#60:187=130+;187:188=3436@45/180&51/11,360=4350@56/15,367=3957@46/199&51/11,376=3995@45/180&51/11;" ..
+    "188:360=6514@45/180&51/11&56/15,367=1097@43/46,376=683+;360:367=7035@46/199&51/11&56/15;367:376=1656@43/46;#41#25:105=87+,304=59+;" ..
+    "102:303=2902@27/100&35/52,305=1401@27/62,306=592@29/38,426=3380@27/100&34/84&43/16;103:428=76+;104:303=1858@28/58&35/52,305=526@28/34,306=1580@27/50," ..
+    "413=2424@27/63&32/10,426=2337@28/58&34/84&43/16;105:304=88+;303:305=1785@28/55&34/81;305:407=930@29/60,408=1105@29/60,426=2263@28/55&34/113&43/16;" ..
+    "306:413=944@30/22;#42#18:99=162+,101=273+,307=4+;98:308=1110@9/59&13/14,309=530@8/13,310=481@9/34,418=1062@9/60&13/14,419=649@8/32,420=493@8/13," ..
+    "421=82+;99:101=343+;100:308=461@11/35,309=583@12/51,310=901@10/56,420=546@12/51;308:310=1091@11/64,418=235@10/8,419=566@11/40,421=1119@9/59&13/14;" ..
+    "309:310=974@9/47,418=902@11/82,420=117+;310:418=1043@11/66,419=630@10/24,420=937@9/47,421=490@9/34;418:420=865@11/82,421=1072@9/60&13/14;" ..
+    "419:421=658@8/32;#43#8:189=1896@9/84,191=2666@9/68,192=3171@9/155,193=1966@8/74,194=249+,195=280+,196=545+,374=1477@9/52;81:85=19+;85:189=324," ..
+    "193=274;189:190=1333@8/89&14/16,191=1655@8/57,192=2072@6/33&10/108,193=403@6/27,194=1873@9/84,195=1796@9/84,196=1627@9/84,374=910@9/63;" ..
+    "190:193=973@9/53&14/16,377=84+;191:192=1899@6/10&11/74,194=2643@9/68,195=2565@9/68,196=2397@9/68,374=1789@8/23&13/56;192:194=3148@9/155," ..
+    "195=3070@9/155,196=2902@9/155,374=2294@11/162;193:194=1944@8/74,195=1866@8/74,196=1697@8/74,374=955@9/50;194:195=439+,196=522+,374=1454@9/52;" ..
+    "195:196=647+,374=1376@9/52;196:374=1208@9/52;#45#85:195=573;#46#198:202=776@57/38&65/31,333=858@59/26;199:202=989@57/69&65/10;200:202=645@57/29;" ..
+    "201:202=918@57/52&65/9;202:333=542@55/11,361=1350@55/14,376=927@55/22,377=1371@53/80&59/27&65/10;#47#357:364=1301!@12/18&17/12,375=2086@12/7&20/85;" ..
+    "358:364=1146!@12/18&17/12,375=2235@12/7&20/103&29/11;359:364=543!@13/34,375=2422@13/9&18/58&22/61;364:365=668!@13/34,375=2598!@12/37&18/47&22/52;" ..
+    "365:375=2547@13/9&18/58&22/61;#48#210:369=2271@23/105&30/27;#49#41:313=150+,314=2397@55/26,412=2869@55/93&60/15,414=3812@62/19&68/179;",
+  -- a death in each zone, in seconds: the ghost's run from the nearest graveyard, and getting well again
+  deathA = "1=167,2=135,3=144,4=186,5=123,6=97,7=146,8=145,11=171,12=134,13=128,14=113,15=189,16=131,17=114,18=162,19=166,20=126,22=130,23=171,24=300,25=167,27=152,28=300,29=167,30=191,31=127,32=196,33=225,35=115,36=121,37=232,38=113,39=158,40=124,41=110,42=196,43=186,44=175,46=140,47=110,48=127,49=295",
+  deathH = "1=153,2=135,3=150,4=179,5=103,6=99,7=147,8=178,11=160,12=131,13=117,14=124,15=169,16=128,17=110,18=155,19=113,20=112,22=211,23=171,24=300,25=105,27=135,28=300,29=127,30=191,31=127,32=162,33=156,35=129,36=122,37=235,39=153,40=125,41=109,42=88,43=126,44=175,46=136,47=111,48=162,49=293",
+  -- places one can't walk to from the rest of their zone (#its number#) without leaving it: who is farther from one than the first
+  -- number, as the crow flies, has the mountains in between, and who is no farther than the second is shut in with it
+  shutA = "#1#112=276/45,324=229/0,330=113/59#13#393=400/0,397=400/0#15#407=400/0,408=400/0,409=346/0,410=261/0#22#338=196/0#30#415=170/138#31#423=400/0#41#406=400/0,410=400/0#48#336=400/309",
+  shutH = "#1#112=276/45,324=229/0,330=113/59#15#407=400/0,408=400/0,409=346/0,410=261/0#22#338=196/0#30#415=170/138#31#423=400/0#41#406=400/0,410=400/0#48#336=400/309",
   -- direct flights, in seconds from takeoff to landing
-  fly = "1:2=78,3=113,4=259,9=117,15=244,37=177,55=157;2:1=82,3=130,9=97,15=185;3:1=113,2=134,9=61,55=61,73=132;" ..
-    "4:1=210,5=129,6=101,11=264,12=253,35=298,50=294,51=348,58=87;5:4=89,6=163,11=107,12=113;6:4=109,5=152,12=164,73=184;7:8=112,10=74;" ..
+  fly = "1:2=78,3=113,4=259,9=117,15=244,37=177,55=157;2:1=82,3=130,9=97,15=185;3:1=113,2=134,9=61,55=61,71=132;" ..
+    "4:1=210,5=129,6=101,11=264,12=253,35=298,50=294,51=348,58=87;5:4=89,6=163,11=107,12=113;6:4=109,5=152,12=164,71=184;7:8=112,10=74;" ..
     "8:7=106,10=141,13=301,17=336,52=262,60=284;9:1=88,2=93,3=60,15=171,37=97;10:7=74,8=139,13=118,60=195;11:4=206,5=111,12=74,35=71,50=81;" ..
     "12:4=271,5=123,6=171,11=86,35=72;13:8=257,10=117,17=259,60=91,69=326;14:16=102,17=407,43=267;15:1=220,2=182,9=175;16:14=81,17=327,43=205;" ..
     "17:8=489,13=263,14=417,16=313,43=281,54=87,59=56,69=128;18:19=207,20=157,24=182,25=204,30=157,32=286,34=252,36=269,42=238,61=87;" ..
@@ -246,45 +476,45 @@ ns.TravelData = {
     "36:18=257,19=121,20=172,38=232,41=130,45=93;37:1=189,9=92,55=207;38:19=259,20=241,36=241,41=190,53=165;39:21=142,40=130,49=62;" ..
     "40:39=122,48=176,49=123,70=81;41:19=304,36=136,38=195,53=134,70=82;42:18=225,19=217,20=162,32=222;43:14=260,16=187,17=286,54=197,69=170;" ..
     "44:20=228,45=167;45:19=96,20=160,36=96,44=167;46:22=152;47:18=544;48:21=301,23=153,27=242,40=179,49=283,63=136;49:21=188,39=67,40=120,48=282;" ..
-    "50:4=260,11=86,35=66,51=147;51:4=368,35=162,50=150;52:8=262,60=142;53:38=157,41=142;54:17=100,43=213,59=72,69=138;55:1=151,3=63,37=210,58=103,73=132;" ..
+    "50:4=260,11=86,35=66,51=147;51:4=368,35=162,50=150;52:8=262,60=142;53:38=157,41=142;54:17=100,43=213,59=72,69=138;55:1=151,3=63,37=210,58=103,71=132;" ..
     "56:32=241,34=130,62=97;57:31=189,33=175,62=92;58:4=94,55=96;59:17=70,54=77;60:8=276,10=159,13=93,52=139;61:18=114,20=80,25=125;" ..
     "62:31=104,32=113,56=100,57=94;63:20=68,27=105,48=132;64:65=49,65=49,66=63,67=51;68:70=38;69:13=328,17=120,43=155,54=133;70:40=75,41=80,68=37;" ..
-    "73:3=131,6=174,55=123;",
-  -- rides: from > to = seconds (the usual wait and the way over) | kind | side | from where | to where
+    "71:3=131,6=174,55=123;",
+  -- rides: from > to = seconds (the usual wait and the way over) | kind | side (S: the Alliance's Skyborne only; T: the Horde with a Goblin Transponder) | from where | to where
   rides = {
-    "81>80=250|boat|B|Ratchet|Booty Bay",
-    "80>81=259|boat|B|Booty Bay|Ratchet",
-    "85>84=208|zeppelin|H|Grom'gol|Orgrimmar",
-    "84>85=181|zeppelin|H|Orgrimmar|Grom'gol",
-    "74>75=224|boat|A|Menethil Harbor|Theramore",
-    "75>74=227|boat|A|Theramore|Menethil Harbor",
-    "79>78=209|boat|A|Rut'theran Village|Auberdine",
-    "78>79=212|boat|A|Auberdine|Rut'theran Village",
-    "76>77=197|boat|A|Menethil Harbor|Auberdine",
-    "77>76=184|boat|A|Auberdine|Menethil Harbor",
-    "86>87=918|zeppelin|H|Grom'gol|Brill",
-    "87>86=921|zeppelin|H|Brill|Grom'gol",
-    "82>83=265|zeppelin|H|Orgrimmar|Brill",
-    "83>82=234|zeppelin|H|Brill|Orgrimmar",
-    "88>89=165|boat|A|Feathermoon Stronghold|the Feralas coast",
-    "89>88=241|boat|A|the Feralas coast|Feathermoon Stronghold",
-    "76>98=319|boat|A|Menethil Harbor|Southshore",
-    "76>77=444|boat|A|Menethil Harbor|Auberdine",
-    "98>77=273|boat|A|Southshore|Auberdine",
-    "98>76=392|boat|A|Southshore|Menethil Harbor",
-    "77>76=267|boat|A|Auberdine|Menethil Harbor",
-    "77>98=438|boat|A|Auberdine|Southshore",
-    "92>93=165|boat|B|Steamwheedle Port|Powderfuse Port",
-    "93>92=165|boat|B|Powderfuse Port|Steamwheedle Port",
-    "94>95=252|skycutter|A|Dalaran|Valanaar",
-    "95>94=271|skycutter|A|Valanaar|Dalaran",
-    "96>97=244|zeppelin|H|Thunder Bluff|Valanaar",
-    "97>96=316|zeppelin|H|Valanaar|Thunder Bluff",
-    "91>90=160|boat|A|Auberdine|Stormwind",
-    "90>91=149|boat|A|Stormwind|Auberdine",
-    "110>111=140|tram|A|Stormwind|Ironforge",
-    "111>110=140|tram|A|Ironforge|Stormwind",
-    "112>113=10|portal|A|Rut'theran Village|Darnassus",
-    "113>112=10|portal|A|Darnassus|Rut'theran Village",
+    "79>78=300|boat|B|Ratchet|Booty Bay",
+    "78>79=309|boat|B|Booty Bay|Ratchet",
+    "83>82=258|zeppelin|H|Grom'gol|Orgrimmar",
+    "82>83=231|zeppelin|H|Orgrimmar|Grom'gol",
+    "72>73=274|boat|A|Menethil Harbor|Theramore",
+    "73>72=277|boat|A|Theramore|Menethil Harbor",
+    "77>76=259|boat|A|Rut'theran Village|Auberdine",
+    "76>77=262|boat|A|Auberdine|Rut'theran Village",
+    "84>85=340|zeppelin|H|Grom'gol|Brill",
+    "85>84=340|zeppelin|H|Brill|Grom'gol",
+    "80>81=315|zeppelin|H|Orgrimmar|Brill",
+    "81>80=284|zeppelin|H|Brill|Orgrimmar",
+    "86>87=227|boat|A|Feathermoon Stronghold|the Feralas coast",
+    "87>86=304|boat|A|the Feralas coast|Feathermoon Stronghold",
+    "74>96=382|boat|A|Menethil Harbor|Southshore",
+    "74>75=532|boat|A|Menethil Harbor|Auberdine",
+    "96>75=336|boat|A|Southshore|Auberdine",
+    "96>74=480|boat|A|Southshore|Menethil Harbor",
+    "75>74=329|boat|A|Auberdine|Menethil Harbor",
+    "75>96=526|boat|A|Auberdine|Southshore",
+    "90>91=215|boat|B|Steamwheedle Port|Powderfuse Port",
+    "91>90=215|boat|B|Powderfuse Port|Steamwheedle Port",
+    "92>93=302|skycutter|A|Dalaran|Valanaar",
+    "93>92=321|skycutter|A|Valanaar|Dalaran",
+    "94>95=294|zeppelin|H|Thunder Bluff|Valanaar",
+    "95>94=366|zeppelin|H|Valanaar|Thunder Bluff",
+    "89>88=210|boat|A|Auberdine|Stormwind",
+    "88>89=199|boat|A|Stormwind|Auberdine",
+    "108>109=140|tram|A|Stormwind|Ironforge",
+    "109>108=140|tram|A|Ironforge|Stormwind",
+    "110>111=10|portal|A|Rut'theran Village|Darnassus",
+    "111>110=10|portal|A|Darnassus|Rut'theran Village",
+    "320>321=10|portal|S|Dalaran|Stormwind",
+    "322>323=10|transporter|T|Booty Bay|Gnomeregan",
   },
 }

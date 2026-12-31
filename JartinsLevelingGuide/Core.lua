@@ -1,6 +1,6 @@
 -- Core.lua: saved data, event bus, item reading, character snapshot export
 local ADDON, ns = ...
-ns.VERSION = "2.20.3"
+ns.VERSION = "2.27.3"
 -- Where a player can paste a /jlg export code for the guide's author: the author's form, written short enough to
 -- type from the export window. The uploader posts to the same form.
 ns.CONTRIBUTE_AT = "forms.gle/oQCDgwnpdmfdC45J9"
@@ -428,6 +428,7 @@ local function spellIconOf(id)
   if C_Spell and C_Spell.GetSpellTexture then t = C_Spell.GetSpellTexture(id) elseif GetSpellTexture then t = GetSpellTexture(id) end
   return plain(t)
 end
+ns.spellIcon = spellIconOf
 -- the most common step between neighbouring positions (Forever's positions sit on a grid, give or take a little)
 local function gridStep(values)
   table.sort(values)
@@ -777,13 +778,14 @@ function ns.forgetCompleted() doneSet = nil end
 
 -- Spells in your spellbook, by name: a class quest that teaches a spell counts as done once you know it.
 -- 1.x clients have GetSpellName(index, "spell"), newer ones GetSpellBookItemName. If neither works the set is empty
--- and nothing is assumed.
-local spellCache, spellDirty = nil, true
+-- and nothing is assumed. Second, the same by their numbers, each rank its own, where the client tells them.
+local spellCache, spellNumbers, spellDirty = nil, nil, true
 function ns.knownSpells()
-  if spellCache and not spellDirty then return spellCache end
-  local set, n, sig = {}, 0, 0
-  local function add(name)
-    name = plain(name)
+  if spellCache and not spellDirty then return spellCache, spellNumbers end
+  local set, ids, n, sig = {}, {}, 0, 0
+  local function add(name, id)
+    name, id = plain(name), plain(id)
+    if type(id) == "number" then ids[id] = true end
     if type(name) == "string" and name ~= "" and not set[name] then
       set[name] = true; n = n + 1
       local h = #name
@@ -804,7 +806,7 @@ function ns.knownSpells()
       if offset and num then
         for i = offset + 1, offset + num do
           local ok, item = pcall(SB.GetSpellBookItemInfo, i, bank)
-          if ok and type(item) == "table" and plain(item.itemType) == SPELL then add(item.name) end
+          if ok and type(item) == "table" and plain(item.itemType) == SPELL then add(item.name, plain(item.spellID) or item.actionID) end
         end
       end
     end
@@ -824,12 +826,12 @@ function ns.knownSpells()
       end
     end
   end
-  spellCache, spellDirty = set, false
+  spellCache, spellNumbers, spellDirty = set, ids, false
   local full = n * 2147483647 + sig
   if ns.spellSig and ns.spellSig ~= full then ns.spellsChanged = true end
   ns.spellSig = full
   if ns.db and ns.db.api then ns.db.api.spellsRead = n end
-  return set
+  return set, ids
 end
 -- The client announces spell changes far more often than your spells change (zoning, mounting, a new rank
 -- of nothing you use). The spellbook is read again a moment later, and the rest of the addon hears of it
@@ -921,6 +923,8 @@ ns.readReputation = readReputation
 -- must never be filed under another zone's name:
 --   a cave or building with a small map of its own  -> the position on the zone map around it
 --   no zone map at all (open sea)                   -> no position (noZoneMap)
+--   ... but a place called after a dungeon (the yard or the caves in front of its door)
+--                                                   -> the position on the map of the zone the door is in, realZone the name you see
 --   the name is another zone's (a border), or this is a second map called the same (its number says so)
 --                                                   -> the position on that zone's own map
 --   ... and you aren't on that map (mid-teleport)   -> no position until they agree (unsettled)
@@ -942,6 +946,24 @@ end
 function ns.zoneMapId(name)
   return ns.Nav and ns.Nav.mapIdFor and ns.Nav.mapIdFor(name) or nil
 end
+-- The zone a dungeon's door is in, for a place outside that is called after it. (Blackrock Mountain has several doors, all of them in there.)
+local function doorZone(text)
+  local by = ns.Data and ns.Data.DUNGEON_BY_NAME
+  local d = by and by[text == "Blackrock Mountain" and "Blackrock Depths" or text]
+  return d and d.zone
+end
+local function inFront(text, cont)
+  local zone = doorZone(text)
+  local own = zone and ns.zoneMapId(zone)
+  if not own then return nil end
+  local x, y = positionOn(own)
+  if not x then -- (the client keeps to its own map: from there by the way the zones lie)
+    local rc = ns.Travel and ns.Travel.zoneRect and ns.Travel.zoneRect(zone)
+    local cx, cy = positionOn(rc and rc.cont == cont and cont or nil)
+    if cx then x, y = (cx - rc.l) / (rc.r - rc.l), (cy - rc.t) / (rc.b - rc.t) end
+  end
+  if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then return zone, own, x, y end
+end
 function ns.readLocation()
   local Z = ns.Zones
   local zoneText = Z.name(GetRealZoneText())
@@ -961,7 +983,12 @@ function ns.readLocation()
     loc.mapId = map
     local mtype = info and tonumber(info.mapType)
     if mtype and mtype < 3 then
-      loc.noZoneMap = true
+      local zone, own, x, y
+      if not loc.instance then zone, own, x, y = inFront(zoneText, map) end
+      if zone then
+        loc.realZone, loc.zone, loc.mapId = zoneText, zone, own
+        loc.x, loc.y = math.floor(x * 1000 + 0.5) / 10, math.floor(y * 1000 + 0.5) / 10
+      else loc.noZoneMap = true end
     else
       local x, y = positionOn(map)
       local name = info and Z.nameOf(map, info.name)
@@ -1035,7 +1062,9 @@ function ns.snapshot(reason)
     c.bagGear = keep(c.bagGear, ns.readBagGear())
     local tal = ns.readTalents()
     if not (logout and #tal.tabs == 0 and c.talents and c.talents.tabs and #c.talents.tabs > 0) then c.talents = tal end
-    c.questLog = ns.readQuestLog()
+    -- (as you log out the client says of every quest that nothing is left to do for it: what the guide read last holds)
+    local held = logout and ns.Nav and ns.Nav.log
+    c.questLog = held and next(held) and held or ns.readQuestLog()
     local ids, set = ns.readCompletedIds()
     c.completedQuestIds = keep(c.completedQuestIds, ids)
     if type(set) == "table" and next(set) then doneSet = set end
@@ -1141,8 +1170,8 @@ ns.on("ADDON_LOADED", function(name)
   -- defaults; automation is off until you turn it on
   local defaults = { tooltips = true, toasts = true, levelFilter = true, storyExtras = true, arrow = true, arrowLocked = false,
     arrowScale = 1, minimap = true, minimapAngle = 210, autoAccept = false, autoTurnIn = false, autoGuideOnly = true,
-    autoReward = false, highlightReward = true, marks = true, questFocus = true, questWatch = false,
-    dungeonLine = true, dungeonBeside = true }
+    autoReward = false, combatLog = false, highlightReward = true, marks = true, questFocus = true, questWatch = false,
+    dungeonLine = true, dungeonBeside = true, hearth = true, training = true, flightPaths = true, waypoints = true, shopping = true, riding = true }
   for k, v in pairs(defaults) do if db.settings[k] == nil then db.settings[k] = v end end
   ns.db = db
   ns.charKey = (GetRealmName() or "?") .. "-" .. (UnitName("player") or "?")

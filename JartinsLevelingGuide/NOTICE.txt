@@ -25,10 +25,14 @@ section 2.
 2. Data from ForeverDB.net (https://foreverdb.net)
    Who gives a quest and who takes it, where they stand, where each part of a
    quest is done, quest numbers and levels, who carries a quest's items, the
-   numbers of NPCs and zones, and how long travel takes. This data is in the route
-   files (Routes\*.lua) and in QuestMobs.lua, QuestSpots.lua, NpcIds.lua,
-   TravelData.lua, Dungeons.lua, Zones.lua and Travel.lua. Each of those files
-   says so in a line that starts
+   numbers of NPCs and zones, how long travel takes, who sells or makes what a
+   quest wants and where the auctioneers stand, and where one can walk and what
+   creatures stand beside the way (ForeverDB's walking map). This data is in
+   the route files (Routes\*.lua) and in QuestMobs.lua, QuestSpots.lua,
+   QuestLinks.lua, NpcIds.lua, TravelData.lua, TrainingData.lua, Dungeons.lua,
+   Zones.lua, Travel.lua, Hearth.lua, Keys.lua, SupplyData.lua, WaysData.lua
+   and WorkSpots.lua.
+   Each of those files says so in a line that starts
 
        -- Data: ForeverDB.net (https://foreverdb.net)
 
@@ -84,6 +88,9 @@ section 2.
      Facts only; none of its code or texts.
    - What players of this guide recorded in WoW Forever and shared with its
      author: quest givers, hand-ins and places, flight masters and travel times.
+   - The roads in WaysData.lua: where they run was read off the installed game by
+     the guide's author, zone by zone. No picture and no file of the game is in
+     this addon.
 
 5. World of Warcraft
    World of Warcraft, WoW Forever and their names, places and characters are

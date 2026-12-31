@@ -192,6 +192,14 @@ end)
 
 -- accepted: giver, level, id, objectives
 local progress = {} -- quest id (or title) -> { [objective index] = have }
+-- where your quests last went on, since you logged in, the newest last: { id (or title), zone, x, y } (Nav.lua, atWork)
+C.last = {}
+local WENT = 12
+local function wentOn(id, spot)
+  for i = #C.last, 1, -1 do if C.last[i].id == id then table.remove(C.last, i) end end
+  if #C.last >= WENT then table.remove(C.last, 1) end
+  C.last[#C.last + 1] = { id = id, zone = Z.name(spot.zone), x = spot.x, y = spot.y }
+end
 local function offered(id, title)
   if not offer then return false end
   if id and offer.id and offer.id ~= 0 then return offer.id == id end
@@ -258,6 +266,7 @@ local function scanProgress(log)
         local now = o.have or (o.done and 1 or 0)
         if now > (prev[i] or 0) then
           spot = spot or here()
+          if spot then wentOn(q.id or q.title, spot) end
           local e = entry(q.title, q.id)
           if spot and e then
             e.areas = e.areas or {}

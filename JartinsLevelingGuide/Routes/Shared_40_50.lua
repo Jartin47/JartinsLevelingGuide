@@ -20,7 +20,7 @@ function SH.gadgetzan(faction)
   local steps = {
     S("go", nil, faction == "Alliance" and "Bera Stonehammer (gryphon master)" or "Bulkrek Ragefist (wind rider master)", TAN,
       faction == "Alliance" and 51.0 or 51.6, faction == "Alliance" and 29.3 or 25.4,
-      { text = "Learn the Gadgetzan flight path. Innkeeper Fizzgrimble (52.5, 27.9) can be your hearth for the Tanaris weeks." }),
+      { path = true, text = "Learn the Gadgetzan flight path. Innkeeper Fizzgrimble (52.5, 27.9) can be your hearth for the Tanaris weeks." }),
     S("accept", "Wastewander Justice", "Chief Engineer Bilgewhizzle", TAN, 52.5, 28.5, { id = 1690, lvl = 43 }),
     S("accept", "Water Pouch Bounty", "Spigot Operator Luglunket", TAN, 52.5, 28.4, { id = 1707, lvl = 44 }),
     S("accept", "Gadgetzan Water Survey", "Senior Surveyor Fizzledowser", TAN, 50.2, 27.5, { id = 992, lvl = 46 }),
@@ -30,7 +30,7 @@ function SH.gadgetzan(faction)
     steps[#steps + 1] = S("accept", "Handle With Care", "Curgle Cranklehop", TAN, 52.4, 26.9, { id = 3022, lvl = 47, opt = true, text = "A crate for Erelas Ambersky in Rut'theran Village. Carry it until you next pass through Teldrassil." })
   end
   local rest = {
-    S("do", "Wastewander Justice", nil, TAN, 62, 28, { id = 1690, lvl = 43, text = "Wastewander Bandits and Thieves (59-66, 23-34). Keep every Wastewander Water Pouch you loot." }),
+    S("do", "Wastewander Justice", nil, TAN, 63.2, 29.4, { id = 1690, lvl = 43, text = "Wastewander Bandits and Thieves (59-66, 23-34). Keep every Wastewander Water Pouch you loot." }),
     S("do", "Water Pouch Bounty", nil, "Tanaris", 64.1, 29.7, { id = 1707, lvl = 44, text = "5 Wastewander Water Pouches, from the same bandits." }),
     S("do", "Gadgetzan Water Survey", nil, TAN, 39.0, 29.2, { id = 992, lvl = 46, text = "Use the dowsing rod at Sandsorrow Watch, west of Gadgetzan." }),
     S("turnin", "Wastewander Justice", "Chief Engineer Bilgewhizzle", TAN, 52.4, 28.5, { id = 1690, lvl = 43 }),
@@ -38,7 +38,7 @@ function SH.gadgetzan(faction)
     S("turnin", "Gadgetzan Water Survey", "Senior Surveyor Fizzledowser", TAN, 50.2, 27.5, { id = 992, lvl = 46 }),
     S("accept", "More Wastewander Justice", "Chief Engineer Bilgewhizzle", TAN, 52.5, 28.5, { id = 1691, lvl = 44 }),
     S("do", "More Wastewander Justice", nil, TAN, 62, 36, { id = 1691, lvl = 44, text = "Shadow Mages, Rogues and Assassins (58-66, 32-41)." }),
-    S("do", "WANTED: Caliph Scorpidsting", nil, TAN, 61.8, 38.2, { id = 2781, lvl = 46, text = "He walks this camp. Kill him for his head." }),
+    S("do", "WANTED: Caliph Scorpidsting", nil, TAN, 60.2, 37.4, { id = 2781, lvl = 46, text = "He walks this camp. Kill him for his head." }),
     S("turnin", "More Wastewander Justice", "Chief Engineer Bilgewhizzle", TAN, 52.4, 28.5, { id = 1691, lvl = 44 }),
     S("turnin", "WANTED: Caliph Scorpidsting", "Chief Engineer Bilgewhizzle", TAN, 52.4, 28.5, { id = 2781, lvl = 46 }),
   }
@@ -82,8 +82,8 @@ function SH.tanarisDeep()
       S("accept", "The Thirsty Goblin", "Marin Noggenfogger", TAN, 51.8, 28.7, { id = 2605, lvl = 49 }),
       S("accept", "Gahz'ridian", "Marvon Rivetseeker", TAN, 52.7, 45.9, { id = 3161, lvl = 48, text = "Marvon wears the detector helm you need to find the ornaments." }),
       S("do", "Noxious Lair Investigation", nil, TAN, 34, 45, { id = 82, lvl = 47, text = "Centipaar Insect Parts in the Noxious Lair (30-37, 38-51)." }),
-      S("do", "Gahz'ridian", nil, TAN, 45, 55, { id = 3161, lvl = 48, text = "Buried Gahz'ridian Ornaments across the desert (36-58, 25-79). Do this alongside everything else in the south." }),
-      S("do", "The Dunemaul Compound", nil, TAN, 42, 60, { id = 5863, lvl = 49, text = "Dunemaul Brutes and Enforcers (38-48, 51-75) and Gor'marok the Ravager (41.5, 57.8)." }),
+      S("do", "Gahz'ridian", nil, TAN, 49.6, 59.1, { id = 3161, lvl = 48, text = "Buried Gahz'ridian Ornaments across the desert (36-58, 25-79). Do this alongside everything else in the south." }),
+      S("do", "The Dunemaul Compound", nil, TAN, 40.4, 59, { id = 5863, lvl = 49, text = "Dunemaul Brutes and Enforcers (38-48, 51-75) and Gor'marok the Ravager (41.5, 57.8)." }),
       S("do", "The Thirsty Goblin", nil, TAN, 29, 66, { id = 2605, lvl = 49, text = "A Laden Dew Gland from Thistleshrub Dew Collectors (28-31, 63-69)." }),
       S("turnin", "Noxious Lair Investigation", "Alchemist Pestlezugg", TAN, 50.9, 27.0, { id = 82, lvl = 47 }),
       S("turnin", "The Dunemaul Compound", "Andi Lynn", TAN, 52.8, 27.4, { id = 5863, lvl = 49 }),
@@ -128,7 +128,7 @@ end
 -- Searing Gorge (45-50)
 function SH.searingGorge(faction)
   local steps = {
-    S("go", nil, "Thorium Point", SG, 38.0, 27.0, { text = "Climb to Thorium Point and learn the flight path. Both factions share this camp." }),
+    S("go", nil, "Thorium Point flight master", SG, faction == "Alliance" and 37.9 or 34.9, faction == "Alliance" and 30.4 or 30.6, { path = true, text = "Climb to Thorium Point and learn the flight path. Both factions share this camp." }),
     S("accept", "Curse These Fat Fingers", "Hansel Heavyhands", SG, 38.6, 27.8, { id = 7723, lvl = 49 }),
     S("accept", "Fiery Menace!", "Hansel Heavyhands", SG, 38.6, 27.8, { id = 7724, lvl = 49 }),
     S("accept", "Incendosaurs? Whateverosaur is More Like It", "Hansel Heavyhands", SG, 38.6, 27.8, { id = 7727, lvl = 49 }),
@@ -141,7 +141,7 @@ function SH.searingGorge(faction)
     S("do", "The Flawless Flame", nil, "Searing Gorge", 42.5, 34.7, { id = 3442, lvl = 48, text = "4 Hearts of Flame from the fire elementals (around 42, 35) and 4 Golem Oil from the Heavy War Golems (around 45, 37)." }),
     S("do", "Fiery Menace!", nil, SG, 29.1, 49.8, { id = 7724, lvl = 49, text = "20 Greater Lava Spiders (around 29, 50)." }),
     S("do", "Incendosaurs? Whateverosaur is More Like It", nil, SG, 49.5, 39.5, { id = 7727, lvl = 49, text = "20 Incendosaurs (around 49.5, 39.5 and 48, 27)." }),
-    S("do", "JOB OPPORTUNITY: Culling the Competition", nil, SG, 45, 45, { id = 7729, lvl = 48, text = "Dark Iron Taskmasters and Slavers (34-58, 23-59). Steamsmiths drop the Tuyere and Lookouts the Spyglass (39-44, 50-61)." }),
+    S("do", "JOB OPPORTUNITY: Culling the Competition", nil, SG, 43.3, 40.8, { id = 7729, lvl = 48, text = "Dark Iron Taskmasters and Slavers (34-58, 23-59). Steamsmiths drop the Tuyere and Lookouts the Spyglass (39-44, 50-61)." }),
     S("do", "STOLEN: Smithing Tuyere and Lookout's Spyglass", nil, "Searing Gorge", 38.6, 50.1, { id = 7728, lvl = 48, text = "The Smithing Tuyere from the Dark Iron Steamsmiths, and the Lookout's Spyglass from the Dark Iron Lookouts (34.2, 52.7)." }),
     S("turnin", "Curse These Fat Fingers", "Hansel Heavyhands", SG, 38.6, 27.8, { id = 7723, lvl = 49 }),
     S("turnin", "Fiery Menace!", "Hansel Heavyhands", SG, 38.6, 27.8, { id = 7724, lvl = 49 }),
@@ -152,7 +152,7 @@ function SH.searingGorge(faction)
   }
   return {
     title = "The Dark Iron Gorge", zone = SG, lvl = "43-50",
-    story = "The Dark Iron dwarves have turned the Searing Gorge into a slave camp beneath Blackrock Mountain. At Thorium Point a brotherhood of smiths keeps a precarious foothold, and a strange woman on a ledge has a story about a flame that should never have been lit.",
+    story = "The Dark Iron dwarves have turned the Searing Gorge into a slave camp beneath Blackrock Mountain. At Thorium Point a brotherhood of smiths keeps a precarious foothold, and a strange elf on a ledge has a story about a flame that should never have been lit.",
     steps = steps,
   }
 end
@@ -178,9 +178,12 @@ function SH.badlandsNeutral()
       S("accept", "Study of the Elements: Rock", "Lotwil Veriatus", "Badlands", 25.9, 44.9, { id = 712, lvl = 42, after = "Study of the Elements: Rock", afterId = 711 }),
       S("do", "Study of the Elements: Rock", nil, "Badlands", 6.3, 78.4, { id = 712, lvl = 42, text = "5 Bracers of Rock Binding." }),
       S("turnin", "Study of the Elements: Rock", "Lotwil Veriatus", "Badlands", 25.9, 45, { id = 712, lvl = 42 }),
-      S("accept", "Gyro... What?", "Lotwil Veriatus", "Badlands", 25.9, 44.9, { id = 714, lvl = 37, text = "He may hold back his next errand until he has this one.", opt = true }),
-      S("do", "Gyro... What?", nil, "Badlands", 25.9, 44.9, { id = 714, lvl = 37, text = "A Gyrochronatom: engineers make them, and the auction house has them.", opt = true }),
-      S("turnin", "Gyro... What?", "Lotwil Veriatus", "Badlands", 25.9, 44.9, { id = 714, lvl = 37, opt = true }),
+      S("accept", "Coolant Heads Prevail", "Lotwil Veriatus", "Badlands", 26.0, 45.0, { id = 713, lvl = 37 }),
+      S("do", "Coolant Heads Prevail", nil, "Badlands", nil, nil, { id = 713, lvl = 37, nowhere = true, text = "A Frost Oil, which alchemists make." }),
+      S("turnin", "Coolant Heads Prevail", "Lotwil Veriatus", "Badlands", 26.0, 44.9, { id = 713, lvl = 37 }),
+      S("accept", "Gyro... What?", "Lotwil Veriatus", "Badlands", 25.9, 44.9, { id = 714, lvl = 37, after = "Coolant Heads Prevail", afterId = 713 }),
+      S("do", "Gyro... What?", nil, "Badlands", nil, nil, { id = 714, lvl = 37, nowhere = true, text = "A Gyrochronatom, which engineers make." }),
+      S("turnin", "Gyro... What?", "Lotwil Veriatus", "Badlands", 25.9, 44.9, { id = 714, lvl = 37 }),
       S("accept", "This Is Going to Be Hard", "Lotwil Veriatus", "Badlands", 25.9, 45.0, { id = 734, lvl = 42, after = "Study of the Elements: Rock", afterId = 712 }),
       S("turnin", "This Is Going to Be Hard", "Lucien Tosselwrench", "Badlands", 25.8, 44.4, { id = 734, lvl = 42 }),
       S("accept", "This Is Going to Be Hard", "Lucien Tosselwrench", "Badlands", 25.8, 44.4, { id = 777, lvl = 42, after = "This Is Going to Be Hard", afterId = 734 }),
@@ -189,7 +192,7 @@ function SH.badlandsNeutral()
       S("do", "This Is Going to Be Hard", nil, "Badlands", 25.8, 45.0, { id = 778, lvl = 45, text = "Lotwil's Shackles of Elemental Binding." }),
       S("turnin", "This Is Going to Be Hard", "Lotwil Veriatus", "Badlands", 26.1, 44.9, { id = 778, lvl = 45 }),
       S("accept", "Stone Is Better than Cloth", "Lucien Tosselwrench", "Badlands", 25.8, 44.4, { id = 716, lvl = 42, opt = true, after = "Study of the Elements: Rock", afterId = 712 }),
-      S("do", "Stone Is Better than Cloth", nil, "Badlands", nil, nil, { id = 716, lvl = 42, text = "Patterned Bronze Bracers, which blacksmiths make. Skip it unless you can get them.", opt = true, after = "Study of the Elements: Rock", afterId = 712 }),
+      S("do", "Stone Is Better than Cloth", nil, "Badlands", nil, nil, { id = 716, lvl = 42, nowhere = true, text = "Patterned Bronze Bracers, which blacksmiths make.", opt = true, after = "Study of the Elements: Rock", afterId = 712 }),
       S("turnin", "Stone Is Better than Cloth", "Lucien Tosselwrench", "Badlands", 25.9, 44.4, { id = 716, lvl = 42, opt = true, after = "Study of the Elements: Rock", afterId = 712 }),
     },
   }
@@ -257,24 +260,24 @@ function SH.shendralas(i)
       },
       {
         title = "The Rot in the Woods", zone = SD, lvl = "44-49",
-        story = "Something old and green speaks for the forest in the east, and it is not happy. The trail of blame runs from the gardens to a quilboar outpost in the north, and from there all the way back to the thorny warrens of Razorfen Downs in the Barrens.",
+        story = "Something old and green speaks for the forest in the east, and it is not happy. The woods are rotting, each neighbour blames the next, and it would like somebody from outside to find out who is right.",
         steps = {
           S("turnin", "Word of the Woods", "Woodwyrd", SD, 69.5, 71.9, { id = 93594, lvl = 43 }),
           S("accept", "Rot and Regret", "Woodwyrd", SD, 69.5, 71.9, { id = 93404, lvl = 49 }),
         S("do", "Rot and Regret", nil, "Desolace", 29.1, 62.5, { id = 93404, lvl = 49, text = "A Vial of Earth Song Water, from inside Maraudon (group of 5). Then put out the fire on Woodwyrd with it (69.5, 71.9 in Shen'dralas).",
           parts = { ["Woodwyrd extinguished"] = { zone = SD, x = 69.5, y = 71.9 } } }),
           S("turnin", "Rot and Regret", "Woodwyrd", SD, 69.5, 71.7, { id = 93404, lvl = 49 }),
-          S("accept", "Passing the Blame", "Woodwyrd", SD, 69.5, 71.7, { id = 93601, lvl = 45 }),
+          S("accept", "Passing the Blame", "Woodwyrd", SD, 69.5, 71.7, { id = 93601, lvl = 45, after = "Rot and Regret", afterId = 93404 }),
           S("turnin", "Passing the Blame", "Kog'thug the Brave", SD, 72.6, 31.5, { id = 93601, lvl = 45 }),
           S("accept", "Corpsefeeder's Carapace", nil, SD, 47.1, 30.4, { id = 93574, lvl = 45, opt = true, drop = "Corpsefeeder's Carapace", dropId = 259893, from = "Corpsefeeder", hunt = true }),
           S("turnin", "Corpsefeeder's Carapace", "Kog'thug the Brave", SD, 72.7, 31.2, { id = 93574, lvl = 45, opt = true }),
-          S("accept", "Agamaggan's Blood", "Kog'thug the Brave", SD, 72.6, 31.5, { id = 93604, lvl = 45 }),
+          S("accept", "Agamaggan's Blood", "Kog'thug the Brave", SD, 72.6, 31.5, { id = 93604, lvl = 45, after = "Passing the Blame", afterId = 93601 }),
           S("do", "Agamaggan's Blood", nil, BAR, 49.2, 93.3, { id = 93604, lvl = 45, dungeon = "Razorfen Downs", text = "The Virulent Blood of Agamaggan, inside Razorfen Downs in the south of the Barrens (group of 5)." }),
           S("turnin", "Agamaggan's Blood", "Kog'thug the Brave", SD, 72.7, 31.3, { id = 93604, lvl = 45 }),
-          S("accept", "Not on Squealing Terms", "Kog'thug the Brave", SD, 72.7, 31.3, { id = 93606, lvl = 45 }),
+          S("accept", "Not on Squealing Terms", "Kog'thug the Brave", SD, 72.7, 31.3, { id = 93606, lvl = 45, after = "Agamaggan's Blood", afterId = 93604 }),
           S("do", "Not on Squealing Terms", nil, SD, nil, nil, { id = 93606, lvl = 45, text = "Make a Benevolent Bouquet from flowers in the Forlorn Gardens, and bring the Virulent Blood of Agamaggan too." }),
           S("turnin", "Not on Squealing Terms", "Quolga the Wise", SD, 58.1, 14.8, { id = 93606, lvl = 45, unsure = true }),
-          S("accept", "Forlorn Necklace", nil, SD, 72.7, 31.3, { id = 93609, lvl = 45, text = "Starts from the Forlorn Necklace (around 72.7, 31.3)." }),
+          S("accept", "Forlorn Necklace", nil, SD, 72.7, 31.3, { id = 93609, lvl = 45, text = "Starts from the Forlorn Necklace (around 72.7, 31.3).", after = "Not on Squealing Terms", afterId = 93606 }),
           S("turnin", "Forlorn Necklace", "Mithera", SD, 53.3, 76, { id = 93609, lvl = 45, unsure = true }),
         },
       },

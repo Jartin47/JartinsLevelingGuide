@@ -49,6 +49,7 @@ local function objectives(q)
   end
   return out
 end
+A.parts = objectives
 -- The objectives of the step's quest, if it is in your log: what the tracker lists under the step. An accept
 -- step has none yet.
 function A.objectives(st)
@@ -106,10 +107,12 @@ local function partSpot(st, q, i, o, n)
 end
 -- Parts that lie in several zones (Storm, Earth, and Fire: four zones on two continents) are done in the order that
 -- is quickest from where you are, through all of them and on to the hand-in; Roads.lua has the times. The choice is
--- made again when a part is finished, when you come into another zone and when you learn a flight path, and then
+-- made again when a part is finished, when you come into another zone, a level up or learn a flight path, and then
 -- only changes if that saves more than a minute. A part in the zone you stand in is done while you are there,
--- unless coming back for it saves more than three. Returns the zone to do next, or nil where the times can't be told.
+-- unless coming back for it saves more than three; one you have begun there is finished first. Returns the zone to do next, or nil where
+-- the times can't be told.
 local SWITCH, HERE = 60, 180
+local function started(e) return (tonumber(e.o.have) or 0) > 0 end
 local picks = {} -- the quest's id -> { key, zone }
 local function handIn(st)
   local side = UnitFactionGroup and UnitFactionGroup("player")
@@ -117,6 +120,7 @@ local function handIn(st)
     if s.a == "turnin" and s.qk == (st.qk or st.ofk) and s.zone and s.x and (not s.faction or s.faction == side) then return s end
   end
 end
+local function held() return UnitOnTaxi and UnitOnTaxi("player") or N.down() end -- (in the air, and dead, it stays the part it was)
 local function nextZone(st, q, open)
   local at, zones, mask = {}, {}, {}
   for _, e in ipairs(open) do
@@ -127,11 +131,17 @@ local function nextZone(st, q, open)
   if not (Tr and Ro and Tr.place) then return nil end
   local prev = picks[q.id or q.title]
   if prev and not at[prev.zone] then prev = nil end
-  if prev and UnitOnTaxi and UnitOnTaxi("player") then return prev.zone end
+  if prev and held() then return prev.zone end
   local here = Tr.map.quick()
   if not here then return prev and prev.zone end
-  local key = table.concat({ table.concat(mask, ","), here.zone or "?", Tr.version or 0 }, "|")
+  local key = table.concat({ table.concat(mask, ","), here.zone or "?", Tr.version or 0, UnitLevel("player") }, "|")
   if prev and prev.key == key then return prev.zone end
+  for _, e in ipairs(open) do
+    if e.p and e.p.zone == here.zone and (not prev or prev.zone == here.zone) and started(e) then
+      picks[q.id or q.title] = { key = key, zone = here.zone }
+      return here.zone
+    end
+  end
   -- how long from each to each, you being 0 and the hand-in the last
   local home = handIn(st)
   local spots = { [0] = Tr.place({ zone = here.zone, x = here.x, y = here.y, cont = here.cont, cx = here.cx, cy = here.cy }) }
@@ -172,14 +182,110 @@ local function nextZone(st, q, open)
   picks[q.id or q.title] = { key = key, zone = zones[first] }
   return zones[first]
 end
--- Also says which objective that is, and for parts in several zones the zone of each one left: { [i] = zone }.
+-- Parts in one zone are done in the order that is the shortest walk: from where you stand through all of them, and on to the hand-in
+-- where that is in the zone too ("The guide is routing me to the second and third troll legends when the path takes the player right past
+-- the first troll legend", the owner, 2026-12-28). Straight lines, in yards. Who follows the arrow never sees the order change: a step
+-- towards the first shortens that way by the whole step, and no other by more. It is worked out again once you have strayed (STRAY yards),
+-- and then another order has to be shorter by more than CLEARLY. Parts BESIDE one another are one place. A part you have begun is finished
+-- first while you are within ROUND yards of its place: among the murlocs, three heads of eight in the bag, a few steps to the west
+-- turned the arrow to the manure of the same quest (2026-12-29).
+local BESIDE, STRAY, CLEARLY, ROUND = 60, 40, 60, 250
+local walks = {} -- the quest's id -> { key, x, y (where you stood), i (the part) }
+local function yards(p)
+  local size = ns.TravelData and ns.TravelData.size and ns.TravelData.size[p.cont or 0]
+  if size and p.cx then return p.cx * size[1], p.cy * size[2] end
+end
+local function apart(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+-- the part to do next of those in this zone, or nil where there is nothing to choose; more = other zones have parts too
+local function nextPart(st, q, open, zone, more)
+  local Tr, spots, mask, cont = ns.Travel, {}, {}, nil
+  if not (Tr and Tr.place and zone) then return nil end
+  for _, e in ipairs(open) do
+    if e.p and e.p.zone == zone and e.p.x then
+      local p = Tr.place({ zone = zone, x = e.p.x, y = e.p.y })
+      local x, y = yards(p)
+      if not x then return nil end
+      cont = p.cont
+      local s, with = { x = x, y = y, e = e, begun = started(e) }, false
+      for _, o in ipairs(spots) do if apart(o, s) <= BESIDE then with = true; o.begun = o.begun or s.begun end end
+      if not with then spots[#spots + 1] = s; mask[#mask + 1] = e.i end
+    end
+  end
+  if #spots < 2 then return nil end
+  local prev = walks[q.id or q.title]
+  local old
+  for k, s in ipairs(spots) do if prev and s.e.i == prev.i then old = k end end
+  if old and held() then return spots[old].e end
+  local here, me = Tr.map.quick(), nil
+  if here then
+    local p = Tr.place({ zone = here.zone, x = here.x, y = here.y, cont = here.cont, cx = here.cx, cy = here.cy })
+    local x, y = yards(p)
+    if x and p.cont == cont then me = { x = x, y = y } end
+  end
+  local key = zone .. "|" .. table.concat(mask, ",") .. (me and "" or "|far")
+  if old and prev.key == key and (not me or apart(me, prev) <= STRAY) then return spots[old].e end
+  local on -- the part you are at: of those you have begun the one the arrow led to, or else the nearest
+  for k, s in ipairs(me and spots or {}) do
+    if s.begun and apart(me, s) <= ROUND and not (on and (on == old or k ~= old and apart(me, spots[on]) <= apart(me, s))) then on = k end
+  end
+  local home = not more and handIn(st) or nil
+  home = home and home.zone == zone and Tr.place({ zone = home.zone, x = home.x, y = home.y }) or nil
+  if home then local x, y = yards(home); home = x and { x = x, y = y } end
+  local best, first, used = math.huge, on, {}
+  local function go(at, n, total, lead)
+    if total >= best then return end
+    if n == #spots then
+      if home then total = total + apart(at, home) end
+      if total < best then best, first = total, lead end
+      return
+    end
+    for k, s in ipairs(spots) do
+      if not used[k] then
+        used[k] = true
+        go(s, n + 1, total + (at and apart(at, s) or 0) - (n == 0 and k == old and CLEARLY or 0), lead or k)
+        used[k] = false
+      end
+    end
+  end
+  if on then -- (nothing to weigh)
+  elseif #spots <= 6 then go(me, 0, 0, nil)
+  else -- too many orders to try them all: the nearest
+    for k, s in ipairs(spots) do
+      local d = me and apart(me, s) - (k == old and CLEARLY or 0) or k
+      if d < best then best, first = d, k end
+    end
+  end
+  walks[q.id or q.title] = { key = key, x = me and me.x or 0, y = me and me.y or 0, i = spots[first].e.i }
+  -- (you went another way, so the arrow turns: the tracker's line goes with it)
+  if old and old ~= first and prev.key == key and ns.after then
+    local cur = N.latest and N.latest()
+    if cur and cur.step and cur.step.qk == st.qk then ns.after(0, function() ns.fire("CE_PROGRESS") end) end
+  end
+  return spots[first].e
+end
+-- the step's own spot is where one of the parts is done: nothing but the first of them
+local OWN = 150
+local function ownPart(st, open)
+  local Tr = ns.Travel
+  local x, y = yards(Tr.place({ zone = st.zone, x = st.x, y = st.y }))
+  if not x then return false end
+  for _, e in ipairs(open) do
+    if e.p and e.p.zone == st.zone and e.p.x then
+      local a, b = yards(Tr.place({ zone = e.p.zone, x = e.p.x, y = e.p.y }))
+      if a and math.sqrt((a - x) ^ 2 + (b - y) ^ 2) <= OWN then return true end
+    end
+  end
+  return false
+end
+-- Also says which objective that is, for parts in several zones the zone of each one left ({ [i] = zone }), and whether the arrow leads to
+-- one of several places in this zone.
 function A.part(st)
   if not st or not (st.a == "do" and st.q or st.doneId) then return nil end
   local q = entryFor(st, log())
   if not q or q.complete then return nil end
   local objs = objectives(q)
   if #objs < 2 and not st.doneId then return nil end
-  -- until a part is finished the step's own spot is where to begin (if it has one)
+  -- until a part is finished the step's own spot is where to begin (if it has one, and it is no part's own)
   local begun, open = st.doneId or not st.x, {}
   for i, o in ipairs(objs) do
     if o.done then begun = true else open[#open + 1] = { i = i, o = o, p = partSpot(st, q, i, o, #objs) } end
@@ -192,11 +298,49 @@ function A.part(st)
     one = one or z
   end
   local zone = several and nextZone(st, q, open) or nil
+  if zone or not several then
+    local e = (begun or (zone or one) ~= st.zone or ownPart(st, open)) and nextPart(st, q, open, zone or one, several) or nil
+    if e then return e.p, e.i, several and zones or nil, true end
+  end
   if not several then zones = nil end
   for _, e in ipairs(open) do
     if not zone or zones[e.i] == zone then
       if not begun and (not zone or zone == st.zone) then return (routePart(st, e.o)), e.i, zones end -- (unless the route names this very part)
       if e.p then return e.p, e.i, zones end
+    end
+  end
+end
+
+-- ---------- where the game itself marks a quest ----------
+-- For some quests nobody has written down where they are done (an escort, a fight, the newest ones). The client draws every quest of your log on
+-- the map of its zone and says where (C_QuestLog.GetQuestsOnMap), so the arrow has that. Read once for each reading of the log; a quest it has no
+-- mark for yet is asked about again after AGAIN seconds (the marks of a quest just taken come a little later).
+local AGAIN = 10
+local marks, marksOf = {}, nil -- quest id -> the place, or { at = when it had none }
+function A.marked(st)
+  local get = C_QuestLog and C_QuestLog.GetQuestsOnMap
+  local list = log()
+  local q = get and entryFor(st, list)
+  if not (q and q.id) or (st.a == "do") == (q.complete and true or false) then return nil end
+  if marksOf ~= list then marks, marksOf = {}, list end
+  local was, now = marks[q.id], GetTime and GetTime() or 0
+  if was and (was.x or now - was.at < AGAIN) then return was.x and was or nil end
+  marks[q.id] = { at = now }
+  local loc = ns.readLocation and ns.readLocation() or {}
+  local asked = {}
+  for _, zone in ipairs({ st.zone or st.arc and st.arc.zone or loc.zone, loc.zone }) do
+    local map = zone and not asked[zone] and ns.zoneMapId(zone)
+    asked[zone or 0] = true
+    local ok, on = nil, nil
+    if map then ok, on = pcall(get, map) end
+    for _, p in ipairs(ok and type(on) == "table" and on or {}) do
+      if type(p) == "table" and ns.plain(p.questID) == q.id then
+        local x, y = ns.plain(p.x), ns.plain(p.y)
+        if type(x) == "number" and type(y) == "number" and x > 0 and x < 1 and y > 0 and y < 1 then
+          marks[q.id] = { npc = st.npc, zone = zone, x = x * 100, y = y * 100, marked = true }
+          return marks[q.id]
+        end
+      end
     end
   end
 end
@@ -257,6 +401,17 @@ local function unitWanted(unit)
   if w and name and name ~= w.name then called[w.name] = name end
   return w, name
 end
+-- the creatures whose death counts for what a quest of your log still wants, by name (Nav.lua: which quests are one job)
+function A.prey(q)
+  local out, objs, items = {}, q and not q.complete and objectives(q) or {}, 0
+  for _, o in ipairs(objs) do if o.kind == "item" then items = items + 1 end end
+  for _, o in ipairs(objs) do
+    local name = mobName(o)
+    if name then out[N.norm(name)] = true end
+    for _, who in ipairs(carriers(q, o, name, items == 1 and o.kind == "item")) do out[N.norm(who)] = true end
+  end
+  return out
+end
 local function gather(st, list)
   if not st then return end
   -- the step's own NPC is someone to talk to (on a "do" step too: a vendor to buy from); the enemies come from
@@ -286,14 +441,72 @@ function A.targets()
   local cur = N.latest()
   if cur then
     local list = log()
-    gather(cur.step, list); gather(cur.classSide, list); gather(cur.dungeonSide, list); gather(cur.side, list)
+    gather(cur.step, list)
+    for _, st in ipairs(cur.together or {}) do gather(st, list) end
+    gather(cur.classSide, list); gather(cur.dungeonSide, list); gather(cur.side, list)
   end
+  local home = ns.Hearth and ns.Hearth.tip() -- the innkeeper to set your home with
+  if home then want(home.inn.name, "npc", true, home.inn.id) end
+  local trainer = ns.Training and ns.Training.tip() -- your trainer, right by your way
+  if trainer then want(trainer.name, "npc", true, trainer.id) end
   return wantList
 end
 function A.wants(name) return wanted[name] end
 
-local function say(msg)
-  if UIErrorsFrame and UIErrorsFrame.AddMessage then UIErrorsFrame:AddMessage(msg, 1, 0.82, 0) else ns.print(msg) end
+-- A line across the screen, in the game's own place for them. The game lets one fade after a few seconds; the guide's stay twice as long
+-- ("The splash/flash notifications need to last twice as long", the owner, 2026-12-29): when the line is about to fade its time begins anew, and once
+-- more when it would have been gone; one that others have pushed out comes back. kind: of these only the newest is held ("New target" is no news
+-- once there is a newer one).
+local LINES, lines, newest = 7201000, 0, {} -- the guide's own numbers for its lines in the game's frame
+local function say(msg, kind)
+  A.said = msg
+  local f = UIErrorsFrame
+  if not (f and f.AddMessage) then ns.print(msg); return end
+  lines = lines + 1
+  local n, id = lines, LINES + lines % 20
+  if kind then newest[kind] = n end
+  local function put() f:AddMessage(msg, 1, 0.82, 0, 1, id) end
+  local function secs(what, or1)
+    local ok, v = pcall(function() return tonumber(ns.plain(f[what](f))) end)
+    return ok and v and v > 0 and v or or1
+  end
+  local function hold()
+    if kind and newest[kind] ~= n then return end
+    local ok, there = pcall(function()
+      if f:HasMessageByID(id) then f:ResetMessageFadeByID(id); return true end
+    end)
+    if not (ok and there) then put() end
+  end
+  put()
+  local stay, fade = secs("GetTimeVisible", 5), secs("GetFadeDuration", 1)
+  ns.after(math.max(0.1, stay - 0.2), hold)
+  ns.after(stay + fade, hold)
+end
+A.say = say
+-- A longer message in the same colour, right below that place, with room for two lines and time to read them. It goes to the chat as well.
+local SHOWN = 20 -- seconds
+local banner
+function A.tell(msg)
+  if not banner then
+    banner = CreateFrame("Frame", "JLGNotice", UIParent)
+    banner:SetSize(600, 60)
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then banner:SetPoint("TOP", UIErrorsFrame, "BOTTOM", 0, -4) -- (some interfaces move that)
+    else banner:SetPoint("TOP", UIParent, "TOP", 0, -180) end
+    banner:SetFrameStrata("HIGH")
+    banner.text = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    banner.text:SetPoint("TOP", banner, "TOP", 0, 0)
+    banner.text:SetWidth(600)
+    if banner.text.SetTextColor then banner.text:SetTextColor(1, 0.82, 0) end
+    banner:SetScript("OnUpdate", function(self, passed)
+      self.left = self.left - (passed or 0)
+      if self.left <= 0 then self:Hide() elseif self.left < 1 then self:SetAlpha(self.left) end
+    end)
+    A.banner = banner
+  end
+  banner.left = SHOWN
+  banner.text:SetText(msg)
+  banner:SetAlpha(1); banner:Show()
+  ns.print(msg)
   A.said = msg
 end
 
@@ -371,7 +584,7 @@ function A.consider(unit)
   end
   -- say it once: someone to talk to, or the one enemy the step is after
   local now = GetTime()
-  if (w.kind == "npc" or w.one) and (not lastSeen[w.name] or now - lastSeen[w.name] > 120) then
+  if (w.kind == "npc" or w.one) and not N.down() and (not lastSeen[w.name] or now - lastSeen[w.name] > 120) then -- (nobody talks to a ghost)
     lastSeen[w.name] = now
     say((name or w.name) .. " is here.")
   end
