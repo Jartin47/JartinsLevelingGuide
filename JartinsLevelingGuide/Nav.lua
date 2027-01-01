@@ -137,6 +137,7 @@ local function links(qid)
   end
   return l
 end
+local waitOn = {} -- quest -> the steps and chapters, of every route, that wait for it
 local function link(route)
   local n = 0
   local list = {}
@@ -251,6 +252,21 @@ local function link(route)
     end
   until not moved
   route.needed = needed
+  -- and who waits for a quest in any route, for N.opensHere
+  for _, arc in ipairs(route.keyRoute and {} or route.arcs) do
+    if arc.afterk then local w = waitOn[arc.afterk] or {}; waitOn[arc.afterk] = w; w[#w + 1] = arc end
+    for _, st in ipairs(arc.steps) do
+      if st.afterk and st.afterk ~= st.qk then local w = waitOn[st.afterk] or {}; waitOn[st.afterk] = w; w[#w + 1] = st end
+      if st.a == "accept" and st.id then
+        for _, qid in ipairs(type(st.id) == "table" and st.id or { st.id }) do
+          for _, g in ipairs(links(qid)) do if g.kind == "h" then for _, q in ipairs(g) do
+            local k = canonOf(q)
+            if k ~= st.qk then local w = waitOn[k] or {}; waitOn[k] = w; if w[#w] ~= st then w[#w + 1] = st end end
+          end end end
+        end
+      end
+    end
+  end
   route.count = n
   route.steps, route.yours = list, nil
 end
@@ -369,7 +385,10 @@ local function idState(qid)
 end
 -- the key of a step's quest (a step that came through N.addRoute has it)
 local function keyOf(st) return st.qk or (st.q or st.id) and register(st.id, st.q) or nil end
-local function stepState(st) return stateOf(keyOf(st)) end
+local function stepState(st) -- stateOf(keyOf(st)), written out: no line of an answer is read more often
+  local k = st.qk or keyOf(st)
+  return memory and memory.state[k or false] or stateOf(k)
+end
 N.stepState = stepState
 -- is q, a quest of your log, the step's own (a later part of a same-named chain by the note's id)?
 function N.isQuestOf(st, q)
@@ -394,8 +413,20 @@ function N.entryOf(st, log)
   end
   return hit
 end
--- does a route speak of this quest?
-function N.inGuide(id, title) return id and known[id] or title and byTitle[norm(title)] ~= nil or false end
+-- Does a route speak of this quest? By its id wherever the client tells one: some 500 titles belong to several quests. Beside an id the title
+-- counts only for the few quests no source has the id of (their key is the title itself).
+function N.inGuide(id, title)
+  local t = title and norm(title)
+  if id then return known[id] or t and titleOf[t] ~= nil or false end
+  return t and byTitle[t] ~= nil or false
+end
+-- the id of the n-th quest on offer in a giver's greeting window, where the client tells it
+function N.offeredId(n)
+  if not GetAvailableQuestInfo then return nil end
+  local ok, _, _, _, _, id = pcall(GetAvailableQuestInfo, n)
+  id = ok and tonumber(ns.plain(id)) or nil
+  return id and id > 0 and id or nil
+end
 -- is the quest behind you that this step's quest is offered after (st.after)
 local function afterDone(st) return stateOf(st.afterk) == "done" end
 -- how a quest named by such a link stands (one step may stand for several quests of one name: any of them will do)
@@ -551,6 +582,7 @@ local function stepFits(st, id)
   if st.class and st.class ~= id.class or st.notClass and st.notClass == id.class then return false end
   if st.race and not N.raceMatch(st.race, id) then return false end
   if st.faction and st.faction ~= id.faction then return false end
+  if st.dies and id.hard ~= false then return false end -- (a quest that wants you to die, and what follows it: Core.lua)
   return true
 end
 -- the class, race and faction filters of an arc alone (for listing chains); they apply to every step in it
@@ -646,7 +678,7 @@ N.knows = knows
 -- The steps of a route that your class, race and faction can see, in order: listed once.
 local function yours(route, id)
   local for_ = route.yours and route.yoursFor
-  if for_ and for_[1] == id.class and for_[2] == id.race and for_[3] == id.faction and for_[4] == id.raceName then return route.yours end
+  if for_ and for_[1] == id.class and for_[2] == id.race and for_[3] == id.faction and for_[4] == id.raceName and for_[5] == id.hard then return route.yours end
   local l = {}
   for _, arc in ipairs(route.arcs) do
     local fits = N.arcFits(arc, id)
@@ -654,7 +686,7 @@ local function yours(route, id)
       if fits and stepFits(st, id) then l[#l + 1] = st else st.done = false end
     end
   end
-  route.yours, route.yoursFor = l, { id.class, id.race, id.faction, id.raceName }
+  route.yours, route.yoursFor = l, { id.class, id.race, id.faction, id.raceName, id.hard }
   return l
 end
 -- Every step of a route that is for you, and whether it's done. A step also counts as done once any later step of the same
@@ -838,8 +870,10 @@ local function arcRange(arc)
   end
   return arc.lo or nil, arc.hi or nil
 end
--- Quest level for a step: route data, your log, what we've learned, else an estimate from the arc's level range.
+-- Quest level for a step: your log (what the game itself says goes before the guide's list: the owner, 2026-12-31), the route's data, what
+-- we've learned, else an estimate from the arc's level range.
 function N.questLevel(st)
+  if st.qk and logLevel[st.qk] then return logLevel[st.qk], true end
   if st.lvl then return st.lvl, true end
   local arc = st.arc
   local qs = st -- the step whose quest gives the level
@@ -851,7 +885,7 @@ function N.questLevel(st)
       for i = st.si or 1, #arc.steps do if arc.steps[i].q then qs = arc.steps[i]; break end end
     end
     if not qs then return (arcRange(arc)), false end
-    if qs.lvl then return qs.lvl, true end
+    if qs.lvl then return qs.qk and logLevel[qs.qk] or qs.lvl, true end
   end
   if not qs.q and not arc then return nil, false end
   local k = keyOf(qs)
@@ -890,12 +924,15 @@ end
 -- A grey quest that nothing still worth doing waits for, and no class quest: those reward class spells, weapons and abilities, worth doing at
 -- any level.
 local function needless(st, L)
-  local needed = st.qk and st.arc and st.arc.route and st.arc.route.needed
-  local opens = needed and needed[st.qk]
+  local opens = st.qk and N.opensHere(st.qk)
   return not (opens and N.difficulty(opens, L) ~= "grey" or st.class or st.arc and st.arc.class)
 end
 function N.leftGrey(st, L) -- does the guide leave it out as grey, as long as you haven't taken it?
   return not (ns.db and ns.db.settings.levelFilter == false) and N.difficulty(N.questLevel(st), L) == "grey" and needless(st, L)
+end
+function N.inColour(st, L) -- green or yellow to you (or grey), or a dungeon's quest
+  local c = N.difficulty(N.questLevel(st), L)
+  return c ~= "orange" and c ~= "red" or N.isDungeonQuest(st)
 end
 -- What the level filter makes of a step: "ok", "later" (orange/red open-world quest), or "outleveled" (grey)
 function N.levelGate(st, L)
@@ -911,7 +948,13 @@ function N.levelGate(st, L)
   -- to pick up The Drowned City's quests, which nobody offers before 30)
   if s == "none" and st.a == "accept" and L < (st.least or least(st)) then st.holdAt = st.least; return "later" end
   if not ns.db or ns.db.settings.levelFilter == false then return "ok" end
-  if st.a == "turnin" and (s == "ready" or s == "active") then return "ok" end -- always hand in what you hold
+  if st.a == "turnin" and (s == "ready" or s == "active") then -- always hand in what you hold
+    -- (but not before its own work: what is held back for its colour holds its hand-in. A dungeon's quest waits for the run: Runs.lua)
+    for _, w in ipairs(s == "active" and st.arc and not N.isDungeonQuest(st) and st.arc.steps or {}) do
+      if w.a == "do" and w.qk == st.qk and applies(w, ns.identity()) and N.levelGate(w, L) == "later" then st.holdAt = w.holdAt; return "later" end
+    end
+    return "ok"
+  end
   if diff == "grey" then return s == "none" and needless(st, L) and "outleveled" or "ok" end
   if diff == "orange" or diff == "red" then
     if not N.isDungeonQuest(st) then return "later" end
@@ -1119,6 +1162,12 @@ local function beside(st, loc)
   local b = a and p and p.x and T.place({ zone = p.zone, x = p.x, y = p.y })
   local yd = b and a.cx and b.cx and R.yards(a, b)
   return yd ~= nil and yd ~= false and yd <= 800
+end
+-- done in the zone you are in, or close by across its border (who and what gets a button: Actions.lua)
+function N.isHere(st)
+  local loc, p = ns.readLocation(), N.place(st)
+  if not (loc and p and p.zone) then return true end
+  return p.zone == loc.zone or p.zone == loc.realZone or beside(st, loc)
 end
 -- Dead or a ghost (a Hunter who only plays dead is neither)
 local function down()
@@ -1388,6 +1437,7 @@ local function work(log)
       if st and res.step ~= st then
         res.step, res.upcoming, res.ask, res.flight, res.behind, res.training, res.beside, res.shopping, res.homing = st, { res.step }, nil, nil, nil, nil, nil, nil, nil
         res.leaving, res.leavingBeside, res.leavingOffer, res.leavingWork, res.leavingOn, res.leavingFar = nil, nil, nil, nil, nil, nil
+        res.besideStep, res.own = nil, nil
       end
     end
     res.fallen = true
@@ -1414,6 +1464,8 @@ function N.latest()
   return last
 end
 function N.invalidate() memory, dirty = nil, true end
+-- the answer the windows show now, without working anything out (for what only follows the bags: a changed route refreshes it anyway)
+function N.held() return last end
 -- the player's own doing (the menu, a click): it is answered at once, dead or alive
 local function mine() byYou = true; ns.fire("CE_NAV") end
 N.mine = mine
@@ -1461,10 +1513,44 @@ local function routeOpen(r, id, far)
   if far or r.sideRoute or r.dungeonRoute or r.keyRoute then return r.faction == id.faction or r.faction == "Both" end
   return N.routeFits(r, id)
 end
+-- The highest level of a quest that waits for this one, or that waits for one which waits for it: in any route you can take. (Until 2.28.1 only
+-- in the quest's own route: The Defias Brotherhood went grey at 25 and the Deadmines' quest behind it with it.)
+local opensAt, opensFor = {}, nil
+function N.opensHere(k)
+  if not waitOn[k] then return nil end
+  local id, f = ns.identity(), opensFor
+  if not f or f[1] ~= id.class or f[2] ~= id.race or f[3] ~= id.faction or f[4] ~= #routes or f[5] ~= id.hard then
+    opensAt, opensFor = {}, { id.class, id.race, id.faction, #routes, id.hard }
+  end
+  local v = opensAt[k]
+  if v ~= nil then return v or nil end
+  opensAt[k] = false -- (a ring ends here)
+  local top = 0
+  local function of(st) -- the step's own level, or what its quest opens in turn
+    if not stepFits(st, id) then return 0 end
+    return math.max(st.lvl or 0, st.qk and st.qk ~= k and N.opensHere(st.qk) or 0)
+  end
+  for _, x in ipairs(waitOn[k]) do
+    local arc = x.steps and x or x.arc
+    if routeOpen(arc.route, id) and N.arcFits(arc, id) then
+      if x.steps then -- a whole chapter waits
+        local most = 0
+        for _, st in ipairs(x.steps) do most = math.max(most, of(st)) end
+        top = math.max(top, most > 0 and most or x.hi or 0)
+      else top = math.max(top, of(x)) end
+    end
+  end
+  opensAt[k] = top > 0 and top or false
+  return top > 0 and top or nil
+end
 takes = function(q, id, any) -- (any: a story extra counts, whether you want those or not)
   local for_, extras = takenFor, not (ns.db and ns.db.settings.storyExtras == false)
-  if not for_ or for_[1] ~= id.class or for_[2] ~= id.race or for_[3] ~= id.faction or for_[4] ~= id.raceName or for_[5] ~= extras or for_[6] ~= #routes then
-    taken, takenFor = {}, { id.class, id.race, id.faction, id.raceName, extras, #routes }
+  if not for_ or for_.id ~= id or for_[5] ~= extras or for_[6] ~= #routes then -- (the same table: nobody has changed)
+    if not for_ or for_[1] ~= id.class or for_[2] ~= id.race or for_[3] ~= id.faction or for_[4] ~= id.raceName or for_[5] ~= extras or for_[6] ~= #routes or for_[7] ~= id.hard then
+      taken, for_ = {}, { id.class, id.race, id.faction, id.raceName, extras, #routes, id.hard }
+      takenFor = for_
+    end
+    for_.id = id
   end
   local yes = taken[q]
   if yes == nil then
@@ -1480,6 +1566,40 @@ takes = function(q, id, any) -- (any: a story extra counts, whether you want tho
     taken[q] = yes
   end
   if yes == "extra" then return any == true end
+  return yes
+end
+-- Does the guide want this quest taken, now or later? (Automation.lua, auto accept. Until 2.28.1 it took whatever a route names.) A chapter of
+-- yours has to take it, and it isn't one you skipped, ticked off or let go, nor one you skipped a later step of, nor one that has gone grey and
+-- opens nothing worth doing (the guide's own rule, N.leftGrey; the chain you follow has none). Of orange and red ones only a dungeon's ("green and
+-- yellow, plus dungeon quests": the owner, 2026-12-31): the others it wants once they are yellow. What is in your log already is taken. Skipped for one dungeon a quest may still be wanted for another, or for the story; skipped in the story it isn't.
+-- By a title alone every quest of that title counts: skipped one of them, none of them is taken.
+function N.wanted(quest, title)
+  if not (ns.char and N.inGuide(quest, title)) then return false end
+  local t, keys = title and norm(title), {}
+  if quest then keys[1] = known[quest] and canonOf(quest) or t
+  else
+    if titleOf[t] then keys[1] = t end
+    for _, k in ipairs(byTitle[t]) do keys[#keys + 1] = k end
+  end
+  local id, skipped, extras, yes = ns.identity(), ns.char.ui.skipped or {}, not (ns.db and ns.db.settings.storyExtras == false), false
+  for _, k in ipairs(keys) do
+    local s = stateOf(k)
+    if s == "active" or s == "ready" then return true end
+    for _, b in ipairs(s == "none" and questIn[k] or {}) do
+      local follows = lifted[b.key]
+      if (routeOpen(b.route, id) or follows) and N.arcFits(b, id) then
+        for _, st in ipairs(b.steps) do
+          if st.a == "accept" and st.qk == k and stepFits(st, id) and (extras or not st.opt or follows) then
+            local let = skipped[st.key] or ns.char.manualDone[st.key] or N.cut(k, "none", id, b)
+            if let and not (b.route.dungeonRoute and quest) then return false end
+            local past = let or st.word and stateOf(canonOf(st.word)) ~= "none" -- (it only sends you to one you have)
+            if not past and (st.learns and knows(st.learns) or b.learns and knows(b.learns)) then routeStates(b.route, id); past = st.done end -- (you know what it teaches)
+            if not past and (follows == true or not N.leftGrey(st, id.level)) and N.inColour(st, id.level) then yes = true end
+          end
+        end
+      end
+    end
+  end
   return yes
 end
 -- ---------- what a locked quest needs ----------
@@ -1709,6 +1829,12 @@ end
 follow = function(res, id, loc)
   local ui = ns.char and ns.char.ui
   local arc = ui and ui.focus and arcByKey[ui.focus]
+  if ui and ui.focus and not arc then -- (what you followed is in no route any more: another version of the guide had it under another name)
+    local was = ui.ride and arcByKey[ui.ride.was]
+    ns.print("the chapter you followed isn't in the guide any more. " .. (was and "On with " .. was.title or "The story goes on") .. ".")
+    ui.focus, ui.run, ui.ride = was and was.key or nil, was and ui.ride.run or nil, was and ui.ride.ride or nil
+    if was then lift(was, ui.run and ui.run.yes and ui.run.arc == was.key and "asked" or true); return follow(res, id, loc) end
+  end
   local a = arc and standing(arc, id, loc)
   if not a then return res end
   if a.done >= a.total and not (ui.run and ui.run.ran and lifted[arc.key] == "asked" and ns.Runs and #ns.Runs.others(a, id) > 0) then
@@ -1879,10 +2005,11 @@ end
 -- The finished quests in your log that no line leads you to hand in, the nearest first: their chapter belongs to a
 -- route you have left, or is a side chapter with nothing else to do. all: every finished quest. Each is { st = the hand-in,
 -- secs, here = in the zone you are in, near = there or within six minutes, p = its place, own = a line of the tracker or a chapter
--- still to come leads there, turn = the story does }. Which there are is found out once an answer (res.finished).
-local function finished(res, id, loc, all)
+-- still to come leads there, turn = the story does }. Which there are is found out once an answer (res.finished). skips: only those whose
+-- hand-in you skipped (res.finishedSkipped), but for one you skipped once more after that (N.skip).
+local function finished(res, id, loc, all, skips)
   if not res.finished then
-    res.finished = {}
+    res.finished, res.finishedSkipped = {}, {}
     local skipped, at = ns.char and ns.char.ui.skipped or {}, {}
     for _, a in ipairs(res.arcs or {}) do at[a.arc] = a end
     for _, q in ipairs(N.log or {}) do
@@ -1901,11 +2028,11 @@ local function finished(res, id, loc, all)
           end
         end
       end
-      if st and not no and not N.wall(st) then table.insert(res.finished, { st = st, own = own, turn = turn }) end
+      if st and not (no and skipped["again:" .. st.key]) and not N.wall(st) then table.insert(no and res.finishedSkipped or res.finished, { st = st, own = own, turn = turn }) end
     end
   end
   local list = {}
-  for _, f in ipairs(res.finished) do
+  for _, f in ipairs(skips and res.finishedSkipped or res.finished) do
     if all or not f.own then
       if not f.p then
         f.secs, f.p = away(f.st, loc)
@@ -1948,7 +2075,8 @@ end
 -- A quest you could abandon for room: the first of those the guide won't lead you back to (Tidy.lua; res.tidy: how many of them can go).
 -- With none, one that has gone grey, the lowest first, but no class quest and none of the chapters on your lines, nor of any in this zone
 -- while you do what is left there (leaving). With none, one you skipped a step of. Second: true for one you skipped (no line leads to
--- that again).
+-- that again). Never one that is finished: handing it in makes the same room, and pays; handIns leads there, skipped or not, before the log
+-- stays full.
 local function spare(res, id)
   local rows = ns.Tidy and ns.Tidy.list(res) or {}
   if rows[1] and rows[1].tick then
@@ -1958,14 +2086,15 @@ local function spare(res, id)
   local best, cut
   local grey, here = N.greyLevel(id.level), res.leaving and res.step and N.place(res.step).zone
   for _, q in ipairs(N.log or {}) do
-    local keep = not q.level or q.level <= 0 or q.level > grey
+    local ended = q.complete or q.handIn
+    local keep = ended or not q.level or q.level <= 0 or q.level > grey
     for _, b in ipairs(q.id and known[q.id] and questIn[canonOf(q.id)] or {}) do
       if b.route.sideRoute or b == res.focus or (res.step and b == res.step.arc) or (res.side and b == res.side.arc) or here and b.zone == here then keep = true end
     end
     if not keep and (not best or q.level < best.level) then best = q end
     local k = q.id and known[q.id] and canonOf(q.id)
     local s = k and stateOf(k)
-    if (s == "active" or s == "ready") and (not cut or (q.level or 0) < (cut.level or 0)) and (N.cut(k, s, id) or select(2, stepOf(k, s, id))) then cut = q end
+    if s == "active" and not ended and (not cut or (q.level or 0) < (cut.level or 0)) and (N.cut(k, s, id) or select(2, stepOf(k, s, id))) then cut = q end
   end
   best = best or cut
   return best, best ~= nil and best == cut or nil
@@ -2064,7 +2193,7 @@ function N.leftBehind(q, res)
         why = "grey"
       elseif not N.routeFits(r, id) then why = why or grey and "grey" or "unknown" -- another race's country
       else
-        local zone, opens = N.place(stepOf(k, s, id, b) or st).zone or b.zone, r.needed and r.needed[k]
+        local zone, opens = N.place(stepOf(k, s, id, b) or st).zone or b.zone, N.opensHere(k)
         if not route or r.min >= route.min or zone == N.zoneWanted() or (opens and N.difficulty(opens, L) ~= "grey") then return nil end
         -- (up to five levels past a route's end the story brings to an end what it finds of it where it comes by)
         if L <= r.max + 5 and (zone == loc.zone or zone == loc.realZone or ahead(route, zone, id)) then return nil end
@@ -2080,7 +2209,8 @@ end
 -- an hour, has the main line until there is room for a few quests again (res.fullFor is the step that waits for it).
 -- With none, res.spare is a quest you could abandon (res.spareSkipped: for a step you skipped). With neither, the nearest
 -- hand-in has the line however far it is, or res.forDungeons counts the quests for dungeons and res.spare is the lowest of
--- them (res.spareFor: its chapter). Short of a full log, a finished quest no line leads to takes the Side line where its
+-- them (res.spareFor: its chapter). A hand-in you skipped comes last of all: with nothing else to make room the line leads to it after all, since
+-- the guide names no finished quest as one to drop; skipped there once more it is let be. Short of a full log, a finished quest no line leads to takes the Side line where its
 -- hand-in is near, and anywhere when that line would be empty.
 local ROOM_AGAIN, FAR = 5, 900
 local clearing = false
@@ -2091,16 +2221,22 @@ local function handIns(res, id, loc)
   if stop or (clearing and st and not res.focus) then
     local f = finished(res, id, loc, true)[1]
     clearing = f ~= nil and (f.near or (f.secs ~= nil and f.secs <= FAR))
+    if not f and stop and not spare(res, id) then f = finished(res, id, loc, true, true)[1] end
     if f and f.st ~= st and (clearing or stop and not spare(res, id)) then
       local up = { st }
       for _, s in ipairs(res.upcoming or {}) do if #up < 4 and s ~= f.st then up[#up + 1] = s end end
-      res.fullFor, res.step, res.upcoming = st, f.st, up
+      res.fullFor, res.step, res.upcoming, res.fullSkipped = st, f.st, up, (ns.char.ui.skipped or {})[f.st.key] or nil
     end
   end
   if res.side and res.step and res.side.qk and res.side.qk == res.step.qk then res.side = nil end
   local s = res.side
   if s and s.a == "accept" and room <= 0 and stateOf(s.qk) == "none" then s, stop = nil, true end -- it can't be taken now
-  if stop and not res.fullFor then toDrop(res, id) end
+  if stop and not res.fullFor then
+    toDrop(res, id)
+    -- (no quest for a dungeon is given up for one of the Side line while a hand-in makes the same room: that line leads there, skipped or not)
+    local f = not s and res.spareFor and (finished(res, id, loc)[1] or finished(res, id, loc, true, true)[1])
+    if f then res.spare, res.spareFor, res.forDungeons, s, res.side, res.sideFrom = nil, nil, nil, f.st, f.st, f.st.arc.route ~= res.route and f.st.arc.route or nil end
+  end
   if s and s.drop and ns.Drops and ns.Drops.has(s.dropk) then return end -- just looted: that first
   for _, f in ipairs(finished(res, id, loc)) do
     if (f.near or not s) and not (res.step and res.step.qk == f.st.qk) then
@@ -2303,6 +2439,7 @@ local function begun(st)
   for _, o in ipairs(q and ns.Assist.parts(q) or {}) do if o.done or (tonumber(o.have) or 0) > 0 then return true end end
   return false
 end
+N.begun = begun
 local function atHand(res, id, loc)
   local st, was, yards = res.step, handy, ns.Runs and ns.Runs.yards
   handy = nil
@@ -2474,6 +2611,11 @@ local function atWork(res, id, loc)
     local far = yd - (not same and near and begun(w) and WORK.near or 0)
     if same or far < (first or math.huge) then best, least, first, held, nigh = w, yd, far, same, near end
   end
+  -- (what lies beside who gave you a quest and is needed for it comes first: "Do this before leaving the area", the owner, 2026-12-31: Tools.lua)
+  if not held and ns.Tools and ns.Tools.grabs() then works(function(w)
+    local yd = not held and ns.Tools.grab(w) and R.yards(w, loc)
+    if yd and yd <= WORK.far then best, least, first, held, nigh = w, yd, 0, true, true end
+  end) end
   works(function(w) look(w, WORK.more, WORK.rel) end)
   if not res.finished then finished(res, id, loc) end
   for _, f in ipairs(res.finished) do if f.st.qk ~= st.qk and not notNow[f.st.qk] then look(f.st, WORK.hand, 0) end end
@@ -2482,6 +2624,21 @@ local function atWork(res, id, loc)
   if own and all and not held then
     local same = was and was.qk == st.qk
     if all <= WORK.near * (same and WORK.keep or 1) and (same and was.there or begun(st)) then best = nil end
+  end
+  -- The arrow is hidden while you are in the area of a work that nobody knows the place of (Areas.lua): meanwhile it has room for another work you hold
+  -- that is done in that same area and has a place of its own. Farther away it leads nowhere before this one is done.
+  local mute = best or own and st
+  local area = mute and mute.a == "do" and ns.Areas and ns.Areas.around(mute, loc)
+  if area then
+    local real, away
+    local function try(w)
+      local yd = w ~= mute and ns.Areas.holds(area, w) and R.yards(w, loc)
+      yd = yd and was and was.key == w.key and yd / WORK.keep or yd
+      if yd and yd < (away or math.huge) then real, away = w, yd end
+    end
+    works(try)
+    if own then try(st) end
+    if real == st then best = nil elseif real then best, least, nigh = real, R.yards(real, loc), true end
   end
   local to = best or own and st
   local yd = to and (best and least or all) or math.huge
@@ -2528,16 +2685,21 @@ local function pickUp(res, id, loc)
     local same = t.key == was
     local times = same and PICK.keep or 1
     if st.a ~= "do" and all and all <= yd / times or not same and yd >= (far or math.huge) then return end -- (what is nearer and quick goes first)
-    local more
+    local more, back
     if yd > PICK.beside * times then
-      local back = not now and all and R.yards(st, N.place(t))
+      back = not now and all and R.yards(st, N.place(t))
       if not back then return end
       more = yd + back - all
     end
     local work, here = workIn(t, id, loc)
     if not (here or PICK.out > 0) then return end
     if more and more > PICK.turn * times then
-      if working or not (work and at and at.x and (oneJob(t.qk, st.qk) or (R.yards(work, at) or math.huge) <= PICK.work) and more <= (R.yards(work, N.place(t)) or 0) * PICK.round * times) then return end
+      local there = work and at and at.x and (R.yards(work, at) or math.huge) <= PICK.work
+      if working or not (there or work and at and at.x and oneJob(t.qk, st.qk)) then return end
+      -- what a second trip would cost: to where it is done, and if that isn't where your next work is, no more than back to that work. So nobody is led past
+      -- the next work to somebody behind it, and back (Strange Pylons at the far pylon, with Mana Mania's rift on the way to it)
+      local again = R.yards(work, N.place(t)) or 0
+      if more > (there and again or math.min(again, back)) * PICK.round * times then return end
     end
     best, far, held = t, yd, same
   end
@@ -2593,6 +2755,60 @@ local function together(res, id)
   for i = 1, math.min(#list, JOB.most) do res.together[i] = list[i].st end
 end
 
+-- ---------- who else is to be talked to here ----------
+-- "The active targets tracker should target quest givers too. Anyone the player needs to target or talk to." (the owner, 2026-12-31): the arrow leads to
+-- one at a time, but where four quests are to be had there are four to talk to. res.folk = the steps of everybody who gives a quest that is yours
+-- to take now, or takes one that is done, within FOLK.near yards of you or of where the arrow leads, the nearest to you first. The quests are the ones the guide
+-- itself goes by: of the story's chapters, or while you follow a chain of that one, and what your log has ready to hand in.
+local FOLK = { near = 150 }
+local function folk(res, id, loc)
+  local st, R = res.step, ns.Runs
+  if not (st and R and loc and loc.x) or loc.instance or loc.unsettled then return end
+  local at, seen, list = N.place(st), {}, {}
+  at = at and at.x and at or nil
+  if st.qk then seen[st.qk .. st.a] = true end
+  local function put(t)
+    if seen[t.qk .. t.a] then return end
+    local p = N.place(t)
+    if not (p and p.npc and p.x) then return end
+    local mine = R.between(loc, p)
+    if math.min(mine or math.huge, at and R.between(at, p) or math.huge) > FOLK.near then return end
+    if t.a == "accept" and not (stateOf(t.qk) == "none" and N.logRoom() > 0 and not notNow[t.qk] and onOffer(t, id)) then return end
+    seen[t.qk .. t.a] = true
+    list[#list + 1] = { st = t, yd = mine or math.huge }
+  end
+  local f = res.focus
+  local r = f and f.route
+  local alone = f and (f.side or r.sideRoute or r.dungeonRoute or r.keyRoute)
+  local function each(arcs, only)
+    for _, a in ipairs(arcs or {}) do
+      if (only and a.arc == f or not only and a.line == "main") and a.now and not a.waits then
+        for _, t in ipairs(a.open) do if t.a == "accept" and not t.drop then put(t) end end
+      end
+    end
+  end
+  if not alone then each(res.arcs) end
+  if f then each(r == res.route and res.arcs or evaluateRoute(r, id, loc).arcs, true) end
+  if not res.finished then finished(res, id, loc) end
+  for _, x in ipairs(res.finished) do put(x.st) end
+  if not list[1] then return end
+  table.sort(list, function(a, b) if a.yd ~= b.yd then return a.yd < b.yd end return a.st.key < b.st.key end)
+  res.folk = {}
+  for i, x in ipairs(list) do res.folk[i] = x.st end
+end
+
+-- ---------- the story in hand ----------
+-- Before the guide's own next step others are put: a hand-in that makes room, what lies near you or on your way, a dungeon's quest right beside
+-- it, your trainer, a shop, a new home, a flight master. res.own is that next step itself, whatever stands before it, and what counts the
+-- guide's quests or places ahead begins there (Supply.lua: "one of the next 5 quests in the current guide"; Hearth.lua, H.ahead). Learning to
+-- ride comes in between as well: then it is the next step of what you followed before, or the story's.
+function N.inHand(cur) return cur and (cur.own or cur.behind or cur.step) end
+local function own(res, id, loc)
+  local ride = res.focus and res.focus.mount and (ns.char.ui.ride or {})
+  if not ride then return res.step end
+  local was = standing(ride.was and arcByKey[ride.was], id, loc)
+  return was and openUpTo(was)[1] or res.story or res.step
+end
 -- res.side is the story route's own side arc; res.classSide the next step of your class quest chains (side
 -- routes). The chain you follow, if any, goes over the story's step last.
 function N.addSide(res, id, loc)
@@ -2604,6 +2820,7 @@ function N.addSide(res, id, loc)
     end
   end
   follow(res, id, loc)
+  res.own = own(res, id, loc)
   handIns(res, id, loc)
   extra(res, id, loc)
   if res.classSide and res.step and res.classSide.arc == res.step.arc then res.classSide = nil end
@@ -2637,6 +2854,7 @@ function N.addSide(res, id, loc)
   if ns.Hearth and not res.shopping then ns.Hearth.put(res, loc) end -- the innkeeper beside you, where a home saves you more than the one you have
   if ns.Flights and not (res.shopping or res.homing) then ns.Flights.put(res, loc) end -- a flight master whose path you lack, before whatever comes next
   together(res, id)
+  folk(res, id, loc)
   return res
 end
 
@@ -3305,6 +3523,7 @@ function N.skip(st)
     N.hand = N.hand + 1
     local skipped, mark = ns.char.ui.skipped or {}, st.marks and table.concat(st.marks, "\n") or aside(st) .. st.key
     ns.char.ui.skipped = skipped
+    if skipped[st.key] and st.a == "turnin" then mark = "again:" .. st.key; skipped[mark] = true end -- (led there all the same, for a full log: handIns)
     for _, k in ipairs(st.marks or { st.key }) do skipped[k] = true end
     if st.path and st.pathId then skipped["flight:" .. st.pathId] = true; mark = mark .. "\nflight:" .. st.pathId end -- (nor by the way: Flights.lua)
     noteMark(mark)
@@ -3368,6 +3587,8 @@ local function placeOf(st)
   if st.drop and ns.Drops and ns.Drops.has(st.dropk) then return { use = st.drop } end -- it is in your bags
   local front = st.front and ns.Runs and ns.Runs.spot(st) -- (behind a dungeon's way in: Runs.lua)
   if front then return front end
+  local tool = st.a == "do" and ns.Tools and ns.Tools.place(st) -- (a key or a tool first, then where it is used: Tools.lua)
+  if tool then return tool end
   local part = ns.Assist and ns.Assist.part(st)
   if part then return part end
   local c = ns.Collector and ns.Collector.placeFor(st)
@@ -3389,7 +3610,7 @@ function N.place(st)
   end
   local p = placeOf(st)
   local under, zone, x, y = st.under and p.x and true or nil, p.zone, p.x, p.y -- (in a cave: Caves.lua)
-  if not under and ns.Caves then
+  if not under and not p.open and ns.Caves then
     local cave, z, cx, cy = ns.Caves.mark(st, p)
     if cave then under, zone, x, y = cave, z, cx, cy end
   end
@@ -3434,7 +3655,7 @@ function N.arrive(loc)
     ns.fire("CE_NAV")
     return true
   end
-  if ns.Runs and ns.Runs.moved(res, loc) or res.onWings and not onWings() then ns.fire("CE_NAV"); return true end
+  if ns.Runs and ns.Runs.moved(res, loc) or res.onWings and not onWings() or ns.Areas and ns.Areas.turned(res.step, loc) then ns.fire("CE_NAV"); return true end
   return false
 end
 
@@ -3529,7 +3750,10 @@ end)
 ns.on("QUEST_GREETING", function()
   local news = false
   if GetNumAvailableQuests and GetAvailableTitle and GetAvailableLevel then
-    for i = 1, GetNumAvailableQuests() do if N.learnLevel(GetAvailableTitle(i), GetAvailableLevel(i)) then news = true end end
+    for i = 1, GetNumAvailableQuests() do
+      local id = N.offeredId(i)
+      if N.learnLevel(id or GetAvailableTitle(i), GetAvailableLevel(i)) then news = true end
+    end
   end
   if news then ns.fire("CE_NAV") end
 end)

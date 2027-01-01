@@ -17,8 +17,9 @@
 -- through any zone. The quick one is judged by "the number of expected deaths and how long a death adds to the run" (the owner, the
 -- same day). TravelData.lua has how far each walk lies in reach of creatures who attack you, and their level; how many deaths that
 -- comes to at your level is an estimate (deadly). It is taken if it still saves a few minutes with the time the deaths cost (SPARE),
--- and never with more than two of them to be expected ("Deaths are also frustrating"); the safe way's own deaths count against it as
--- well. The tracker says all this before you go, and its menu has the safe way (R.takeSafe). Guards of the other side are never worth it.
+-- and with two of them to be expected at most ("Deaths are also frustrating"; with more only where no such way saves enough and the
+-- safe one has no fewer: quick); the safe way's own deaths count against it as well. The tracker says all this before you go, and its menu
+-- has the safe way (R.takeSafe). Guards of the other side are never worth it.
 local _, ns = ...
 local R = {}
 ns.Roads = R
@@ -39,9 +40,9 @@ local THERE = 3         -- ... in the zone you are in or go to, if that begins a
 local DREAD = 36000     -- what a way that has to lead through one counts on top where ways are compared: ten hours, more than any way takes
 local RUN = 7           -- yards a second, on foot
 local DEADLY = 1250     -- yards in reach of creatures ten levels above you that come to one death: set by two roads the owner spoke of
-local MOST = 2          -- the quick way has no more deaths than this to be expected
+local MOST = 2          -- the quick way has no more deaths than this to be expected, if there is one like that (quick)
 local SPARE = 180       -- ... and saves so many seconds, the deaths counted; where ways are compared it counts so much on top
-local KEPT = 60         -- ... and once you are on it, as long as it saves this
+local KEPT = 60         -- ... and once you are on it, as long as it saves this (that one way: R.plan)
 local TOLL = 140        -- the seconds a death takes on the safe way: the middle of the zones' (for the quick one each zone's own, n.death)
 local IRK = { 120, 900 } -- looking for the quick way a death counts so many seconds more than it takes; the second time round, if that way has too many
 local BAD = 1000        -- in the place of deaths: past guards, or through a zone above your level where there is no way round
@@ -382,7 +383,8 @@ end
 -- them. The straight line is the first guess, and what was measured from the places around the spot corrects it: from the
 -- nearest one, and from those one gets to from there without going round much (the others are behind a mountain).
 -- A place that is closed off from its zone (n.shut) is joined only to spots near it, and a spot right beside one to nothing else:
--- the pass from Mulgore into Shen'dralas ends in a corner shut off from the rest, and up to 2.22.0 it looked like the shortest way there.
+-- Ravenholdt is reached from Hillsbrad and not from the rest of the Alterac Mountains. What ForeverDB's net has as a pass from Mulgore into Shen'dralas is a
+-- cliff: joined to nothing (0/0), or it looks like the shortest way there (up to 2.22.0 for the whole zone, up to 2.28.5 for Kog'thug the Brave).
 local NONE = {}
 local function joined(n, p)
   local out, far, own, shut = {}, {}, n.byZone[p.zone or ""], n.shut[p.zone or ""] or NONE
@@ -438,6 +440,21 @@ local function shutIn(n, p, pn, q, qn)
   local s = l and l[pn]
   if not s or pn == qn or line(n, p, n.hubs[pn]) > s[2] then return false end
   return (line(n, q, n.hubs[pn]) or HUGE) > s[1] and not (qn and apart(n, p.zone)[pn][qn])
+end
+-- is a spot in such a corner, shut off from the rest of its zone?
+function R.corner(p)
+  local n = R.load()
+  local l = n and p and n.shut[p.zone or ""]
+  if not l then return false end
+  if not (p.cx and p.cont) then
+    local cont, cx, cy = R.onMap(p)
+    if not cont then return false end
+    p = { zone = p.zone, cont = cont, cx = cx, cy = cy }
+  end
+  for i, s in pairs(l) do
+    if s[2] > 0 and (line(n, p, n.hubs[i]) or HUGE) <= s[2] then return true end
+  end
+  return false
 end
 -- straight from one spot to another on foot, in yards; nil where that can't be told, a mountain is in the way, or a border
 -- (that is crossed at a pass)
@@ -738,16 +755,20 @@ local function daring(secs, risk, spare)
   return secs >= spare and risk < BAD and not (ns.db and ns.db.settings.dangerousRoads == false)
 end
 -- The quick way if it is worth it, or nil. ask(bold): its seconds, the deaths to expect, what it counts, and whatever else goes with it.
--- secs, risk: the safe one's. The answer: its seconds with those the deaths on it take, then what ask gave. (Who stands in the middle of
--- a zone above their level, or goes into one, may have to expect more deaths than MOST either way: then no more than on the safe one.)
+-- secs, risk: the safe one's. The answer: its seconds with those the deaths on it take, then what ask gave. One with
+-- no more deaths than MOST comes first, whichever search finds it. (Who stands in the middle of a zone above their level, or goes into one,
+-- may have to expect more either way: only where no such way saves enough, and then the one with the fewest, no more than on the safe one; the quicker of two with as many.)
 local function quick(ask, secs, risk, spare)
   secs = secs + risk * TOLL
+  local more -- (a way with more than MOST, for want of a better one: more[3] is its deaths)
   for bold = 1, #IRK do
     local a = { ask(bold) }
     local all = a[1] and a[3] - a[2] * IRK[bold]
-    if not all or all + spare > secs then return nil end
-    if a[2] <= math.max(MOST, risk) then return all, unpack(a, 1, 7) end
+    if not all or all + spare > secs then break end
+    if a[2] <= MOST then return all, unpack(a, 1, 7) end
+    if a[2] <= risk and (not more or a[2] < more[3]) then more = { all, unpack(a, 1, 7) } end
   end
+  if more then return unpack(more, 1, 8) end
 end
 -- from a spot to another, the one way or the other: its seconds, the deaths to expect on it (or BAD), and what it counts. f: the
 -- search from there (reach)
@@ -843,6 +864,15 @@ function R.to(to, paths, pause)
     return sound(secs, risk)
   end
 end
+-- one of the places by the number of its flight path
+function R.hub(id)
+  local n = id and load()
+  if n and not n.byPath then
+    n.byPath = {}
+    for _, h in ipairs(n.hubs) do if h.node and h.id then n.byPath[h.id] = h end end
+  end
+  return n and n.byPath[id] or nil
+end
 -- The flight masters of your side whose path is there for everybody: places with id, name, zone, cont, cx, cy. Not the druids' own, and
 -- not the towers of the Eastern Plaguelands (their flights are for whoever holds them).
 function R.masters()
@@ -895,13 +925,14 @@ end
 -- goes in and out of a zone it pointed at the goal in the one and back to the pass in the other: now a place it has led to twice (led) counts as
 -- passed. And of two ways about as long as each other each can look the better one from where the other leads, round a mountain: now every change
 -- of mind doubles stay. All of it is forgotten when you go somewhere else or were put somewhere else (a graveyard, a portal: faster than JUMP
--- yards a second).
-local PASSED, LOST, BACK, JUMP = 60, 600, 200, 25
-local last = {}
+-- yards a second), and when nobody has asked for the way there for MINDED seconds. The last few goals each have their own (the newest first): the search for
+-- a flight master, the trainer's and a tooltip ask for the way to others in between.
+local PASSED, LOST, BACK, JUMP, MINDED, GOALS = 60, 600, 200, 25, 300, 6
+local last, lasts = {}, {}
 -- plan.risk: what its danger counts where ways are compared (as in R.seconds). plan.saves: it is the quick way, and saves so many seconds
 -- against the safe one, the deaths on both counted. plan.spares: it is the safe way by your choice, and the quick one would save so many.
 -- plan.deaths: how many to expect, on the quick way and where there is no way round (plan.expect: on any). plan.to: the zone that choice is
--- for (R.takeSafe). plan.rest: the seconds from the arrow's target on. plan.flight: the flight it leads to, { id, secs, rest = the seconds after it }.
+-- for (R.takeSafe). plan.rest: the seconds from the arrow's target on. plan.flight: the flight it leads to, { from, id, secs, rest = the seconds after it }.
 -- plan.walk: where the arrow's target is only a place on the way, the end of the whole walk { to, rest, text }, for Ways.lua, which knows the way
 -- there. plan.pass: the zones above your level the walk leads through all the same.
 function R.plan(here, dest, aside) -- (aside: from somewhere you aren't yet)
@@ -914,22 +945,35 @@ function R.plan(here, dest, aside) -- (aside: from somewhere you aren't yet)
   local going = not aside and spotKey(f.at) .. (dest.zone or "") or nil
   if going then
     local now = GetTime()
-    if last.to ~= going or (line(n, last.at, p) or HUGE) > PASSED + JUMP * math.max(1, now - last.at.t) then last = { to = going, stay = STAY, on = {}, past = {}, led = {} } end
+    last = nil
+    for i = 1, #lasts do if lasts[i].to == going then last = table.remove(lasts, i); break end end
+    if not last or now < last.at.t or now - last.at.t > MINDED or (line(n, last.at, p) or HUGE) > PASSED + JUMP * math.max(1, now - last.at.t) then last = { to = going, stay = STAY, on = {}, past = {}, led = {} } end
     last.at = { cont = p.cont, cx = p.cx, cy = p.cy, t = now }
+    table.insert(lasts, 1, last)
+    lasts[GOALS + 1] = nil
   end
   local function kept(how) if going and last.how == how then return last.first, last.stay end end
   local eta, first, yd, risk = start(n, f, p, ws, kept())
   if not eta then return nil end
   local saves, spares, count, how
   local own = shy(dest.zone)
-  local spare = going and last.how and KEPT or SPARE
-  if daring(eta, risk, spare) then
-    local all, eta2, deaths, _, first2, yd2, q, b = quick(function(bold)
+  local was = going and last.how -- (the quick way you are on)
+  if daring(eta, risk, was and KEPT or SPARE) then
+    local function ask(bold)
       local g = field(n, dest, ws, p.zone, nil, bold)
       if not g then return nil end
       local secs, a, y, r, c = start(n, g, p, ws, kept(bold))
       return secs, r, c, a, y, g, bold
-    end, eta, risk, spare)
+    end
+    -- Only the way you are on may save as little as KEPT. Up to 2.28.1 that went for every quick one as soon as you were on any, so one that had been
+    -- refused a moment before could take its place at the second look. It holds while it has no more than MOST deaths; with more, until one with
+    -- no more than MOST saves as much above SPARE as KEPT lies below it (else that one would take over a few steps on).
+    local mine = was and { ask(was) }
+    local count1 = mine and mine[1] and mine[3] - mine[2] * IRK[was]
+    if not count1 or count1 + KEPT > eta + risk * TOLL or mine[2] > MOST and mine[2] > risk then mine = nil end
+    local all, eta2, deaths, _, first2, yd2, q, b
+    if not (mine and mine[2] <= MOST) then all, eta2, deaths, _, first2, yd2, q, b = quick(ask, eta, risk, mine and 2 * SPARE - KEPT or SPARE) end
+    if mine and not (all and deaths <= MOST) then all, eta2, deaths, _, first2, yd2, q, b = count1, unpack(mine, 1, 7) end
     local less = all and eta + risk * TOLL - all
     if all and own then spares = less
     elseif all then saves, count, how, f, eta, first, yd, risk = less, all - eta2 + SPARE, b, q, eta2, first2, yd2, deaths end
@@ -1008,7 +1052,7 @@ function R.plan(here, dest, aside) -- (aside: from somewhere you aren't yet)
     local there = d and d < CLOSE
     if act.kind == "fly" then
       plan.kind = "fly"
-      plan.flight = { id = n.hubs[act.to].id, secs = act.secs, rest = f.secs[act.to] }
+      plan.flight = { from = n.hubs[act.from].id, id = n.hubs[act.to].id, secs = act.secs, rest = f.secs[act.to] }
       plan.text = there and ("Take the flight to " .. toward(n, act)) or ("Flight path at " .. goal.name .. ", fly to " .. toward(n, act))
     else
       plan.kind = "dock"
@@ -1038,6 +1082,34 @@ function R.stops(plan)
     if h and h.cx then out[#out + 1] = h end
   end
   return out
+end
+-- The ship a plan waits for first: its dock, what it is, and where it goes (nil: another one leaves from beside it, and nobody knows which of the two
+-- you are on: Orgrimmar's tower, Brill's, Grom'gol). nil: something else comes first, or nothing.
+local SHIPS, BESIDE = { boat = true, zeppelin = true, skycutter = true }, 60
+local function docks(n)
+  if not n.docks then
+    n.docks = {}
+    for _, list in pairs(n.rides) do for _, e in ipairs(list) do if SHIPS[e.kind] then n.docks[e.a], n.docks[e.b] = n.hubs[e.a], n.hubs[e.b] end end end
+  end
+  return n.docks
+end
+function R.ship(plan)
+  local n = load()
+  for _, l in ipairs(n and plan and plan.legs or {}) do
+    if l.kind ~= "walk" then
+      local dock = SHIPS[l.kind] and l.ride and n.hubs[l.from]
+      if not dock then return nil end
+      for _, h in pairs(docks(n)) do if h ~= dock and (line(n, h, dock) or HUGE) < BESIDE then return dock, l.kind, nil end end
+      return dock, l.kind, l.ride.to
+    end
+  end
+end
+-- are you within so many yards of a ship's dock?
+function R.atDock(here, yards)
+  local n = load()
+  local p = n and spot(n, here)
+  for _, h in pairs(p and docks(n) or {}) do if (line(n, p, h) or HUGE) <= yards then return true end end
+  return false
 end
 -- the first ride or flight of a plan, for a way that begins with something else: ", then fly to Menethil Harbor"
 function R.andThen(plan)
@@ -1125,7 +1197,6 @@ function R.takeSafe(zone, yes)
   local ui = ns.char.ui
   ui.safeTo = ui.safeTo or {}
   ui.safeTo[ns.Zones.key(zone or "")] = yes or nil
-  last.quick = nil
   T.version = (T.version or 0) + 1 -- (what was reckoned the other way is out of date)
 end
 -- What a plan leads through, in words that go on from "the way": a zone above your level, guards of the other side. nil: nothing.

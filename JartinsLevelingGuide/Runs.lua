@@ -25,6 +25,7 @@ local ROW = 3          -- questions: after so many No's in a row the other dunge
 local ENOUGH = 5       -- places free in the quest log: a full log takes no pickup before that (ROOM_AGAIN in Nav.lua), and with a
                        -- crowd of dungeon quests in it these are the story's: no line offers another before you run one or drop some
 local MOST = 7         -- stops: up to so many every order is tried, with more the nearest is next
+R.LOOKS = 60000        -- and so many looks at most in one search: none of 20,000 made-up lists took more
 local WORTH = 600      -- seconds: what another order than the nearest next has to save while you collect a dungeon's quests
 
 -- is this step's quest one of the dungeon's own, done in there or at its door (not a lead-in, nor a delivery after it)?
@@ -137,9 +138,43 @@ function R.shortest(from, stops, to)
     casts[c] = { wait = e.wait, least = e.least, to = to and H.CAST + leg(e.to, to) }
     for j = 1, n do casts[c][j] = H.CAST + leg(e.to, stops[j]) end
   end
-  local best, order
+  -- (With seven stops and a Mage's four spells that were up to 180,000 looks, a third of a second and more. So a way is given up as soon as it
+  -- can't be the best any more: what is left takes at least the shortest way there is to each stop left. The order found is the same one, and
+  -- after LOOKS it is the best one so far.)
+  local least, last = {}, nil
+  for j = 1, n do
+    for i = 0, n do if i ~= j and (not least[j] or d[i][j] < least[j]) then least[j] = d[i][j] end end
+    for _, c in ipairs(casts) do least[j] = math.min(least[j], c[j]) end
+    if to then last = math.min(last or math.huge, leg(stops[j], to)) end
+  end
+  for _, c in ipairs(to and casts or {}) do last = math.min(last or c.to, c.to) end
+  -- (one good way to begin with: the nearest stop next, with a cast where one is quicker)
+  local best, order, looks = 0, {}, 0
+  do
+    local i, gone = 0, {}
+    for k = 1, n do
+      local more, at, s, by = stay(stops[i] or from), nil, nil, nil
+      for j = 1, n do
+        if not used[j] and (not more or same(stops[j], stops[i] or from)) then
+          if not s or d[i][j] < s then at, s, by = j, d[i][j], nil end
+          for _, c in ipairs(casts) do
+            if not gone[c] and c.wait <= best and d[i][j] - c[j] >= c.least and c[j] < s then at, s, by = j, c[j], c end
+          end
+        end
+      end
+      best, used[at], order[k], i = best + s, true, stops[at], at
+      if by then gone[by] = true end
+    end
+    if to and i > 0 then best = best + leg(stops[i], to) end
+    for j = 1, n do used[j] = nil end
+  end
+  local bar = best + 0.001 -- (so that of ways as long as this one the search takes the first it comes to, as ever)
   local function walk(i, secs, k)
-    if best and secs >= best then return end
+    looks = looks + 1
+    if looks > R.LOOKS then return end
+    local rest = k <= n and last or 0
+    for j = 1, n do if not used[j] then rest = rest + least[j] end end
+    if secs + rest >= bar then return end
     if k > n then
       if to and i > 0 then
         local on = leg(stops[i], to)
@@ -147,7 +182,7 @@ function R.shortest(from, stops, to)
         for _, c in ipairs(casts) do if not c.gone and c.wait <= secs and on - c.to >= c.least and c.to < quick then quick = c.to end end
         secs = secs + quick
       end
-      if not best or secs < best then best, order = secs, { unpack(path) } end
+      if secs < bar then best, bar, order = secs, secs, { unpack(path) } end
       return
     end
     local here = stops[i] or from
@@ -166,7 +201,7 @@ function R.shortest(from, stops, to)
     end
   end
   walk(0, 0, 1)
-  return order or {}, best or 0
+  return order, best
 end
 
 -- ---------- in front of its door ----------
@@ -354,8 +389,8 @@ end
 -- want a higher level, have gone grey, open only after a run in there (N.toTake), or have a later step you skipped (N.cut).
 -- The one that gives you the key to the dungeon's door (st.unlocks) also has to be handed in.
 -- Nor those that only a run of another dungeon opens: they count once that is behind you. "The guide just asked if I want to do dungeon quests
--- that I have completed" (the owner, 2026-12-29): one such quest alone was enough to ask, as Agamaggan's Blood of Razorfen Downs, which comes
--- after a quest in Maraudon. far: these as well, for who follows the dungeon from the menu.
+-- that I have completed" (the owner, 2026-12-29): one such quest alone was enough to ask, as The God Hakkar of the Sunken Temple, which comes
+-- after two tablets out of Zul'Farrak. far: these as well, for who follows the dungeon from the menu.
 local function left(a, id, far)
   local got = far and "leftFar" or "left"
   if not a[got] then
@@ -1205,6 +1240,7 @@ end
 
 -- A pickup or hand-in right beside your way takes the main line until it is done or you have walked on. Not while
 -- you follow a chain of your choice. The quest you already stand at the line with keeps it a little longer.
+-- res.besideStep is that step, whatever is put before it afterwards: a flight master, a shop, a hand-in at hand.
 local held -- the key of the step that has the main line
 function R.beside(res, loc)
   if res.focus or (ns.db and ns.db.settings.dungeonBeside == false) then held = nil; return end
@@ -1218,11 +1254,12 @@ function R.beside(res, loc)
   end
   held = st.key
   res.story, res.storyUpcoming = res.step, res.upcoming
-  res.step, res.beside, res.dungeonSide = st, st.arc, nil
+  res.step, res.beside, res.besideStep, res.dungeonSide = st, st.arc, st, nil
   res.upcoming = {}
   if res.side and res.side.qk == st.qk then res.side = nil end
 end
--- Called about once a second with your place (N.arrive): has a step come beside your way, or one been left behind?
+-- Called about once a second with your place (N.arrive): has a step come beside your way, or one been left behind? A yes has the whole answer
+-- worked out anew, so it is only said where the new answer can be another one: R.beside takes no pickup with a full log.
 function R.moved(res, loc)
   if not res or not loc then return false end
   -- (what is done in front of a dungeon: have you come to its door, or left it?)
@@ -1239,12 +1276,13 @@ function R.moved(res, loc)
   end
   if res.focus or res.training then return false end
   if res.beside and res.dungeonWhy ~= "in" and res.dungeonWhy ~= "front" then
-    local yd = R.yards(res.step, loc)
+    local yd = R.yards(res.besideStep or res.step, loc)
     return not yd or yd > AWAY
   end
   if ns.db and ns.db.settings.dungeonBeside == false then return false end
+  local room = N.logRoom() > 0
   for _, st in ipairs(res.dungeonNear or {}) do
-    local yd = R.yards(st, loc)
+    local yd = (room or st.a ~= "accept") and R.yards(st, loc)
     if yd and yd <= BESIDE and not res.beside then return true end
   end
   return false

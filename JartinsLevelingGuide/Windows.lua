@@ -344,7 +344,7 @@ function DC.show(mode)
   dc.note:SetText("Everything your copy of the guide has recorded: quest givers, turn-ins, levels, objective spots, flight paths, "
     .. "docks and dungeon drops, yours and what other copies passed on. No character names, chat or gear.\n"
     .. "Press Ctrl+C to copy it, then paste it to the guide's author" .. (ns.CONTRIBUTE_AT and (" at " .. C.GOLD .. ns.CONTRIBUTE_AT .. "|r") or "")
-    .. ", or to a friend (they read it with /jlg import). Or let the guide's uploader send it: a download of its own for Windows, " .. ns.UPLOADER_AT .. ".")
+    .. ", or to a friend (they read it with /jlg import). Or let the guide's uploader send it: a download of its own for Windows, Mac and Linux, " .. ns.UPLOADER_AT .. ".")
   dc.status:SetText("Making the code...")
   ns.Share.exportCode(function(codes, info)
     if not dc or dc.mode ~= "export" then return end
@@ -385,7 +385,9 @@ local function buildOptions(parent)
     local h = UI.text(body, "big"); h:SetPoint("TOPLEFT", 16, y - 4); h:SetText(C.GOLD .. label .. "|r")
     y = y - 22
   end
-  local function check(label, get, put, tip)
+  -- needs: does this option work now? Where not, its line is grey and says so; what you chose stays as it is
+  local gearOn = function() return ns.Engine.shown() end
+  local function check(label, get, put, tip, needs)
     local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
     cb:SetSize(24, 24)
     cb:SetPoint("TOPLEFT", 14, y)
@@ -398,7 +400,10 @@ local function buildOptions(parent)
       end)
       cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
-    refreshers[#refreshers + 1] = function() cb:SetChecked(get() and true or false) end
+    refreshers[#refreshers + 1] = function()
+      cb:SetChecked(get() and true or false)
+      if needs then fs:SetText(needs() and label or C.GREY .. label .. " (only with the gear suggestions on)|r") end
+    end
     y = y - 24
   end
   local function cycle(labelFn, btnText, onClick)
@@ -407,6 +412,14 @@ local function buildOptions(parent)
     b:SetPoint("TOPLEFT", 310, y)
     refreshers[#refreshers + 1] = function() fs:SetText(labelFn()) end
     y = y - 26
+  end
+  -- words of their own over the window's whole width, as tall as the client says they are; empty: how much to keep free where it doesn't say
+  local function words(text, empty)
+    local fs = UI.text(body); fs:SetPoint("TOPLEFT", 18, y - 4); fs:SetWidth(390)
+    fs:SetText(text)
+    local tall = fs.GetStringHeight and fs:GetStringHeight() or 0
+    y = y - ((tall > 12 and tall or empty) + 10)
+    return fs
   end
   -- a line with two buttons: less and more
   local function pair(labelFn, lessText, less, moreText, more)
@@ -437,7 +450,7 @@ local function buildOptions(parent)
     "Where your Hearthstone saves four minutes over the road, or a spell of yours one, the arrow shows it first (with Astral Recall one minute is enough for the stone too). Walk on without it and the arrow shows the road again. In a town where a home would save you at least four minutes, the arrow leads to the innkeeper. It casts nothing itself.")
   check("Take a dangerous road where that saves time", function() return S().dangerousRoads ~= false end,
     function(v) S().dangerousRoads = v; if ns.Travel then ns.Travel.version = (ns.Travel.version or 0) + 1 end; ns.fire("CE_NAV") end,
-    "Where the quickest way leads through a zone above your level, the guide estimates how often you would die on it. It takes that way only if it still saves three minutes with those deaths counted, never with more than two of them to be expected, and the tracker tells you first. For one trip, the tracker's right-click menu has the safe way.")
+    "Where the quickest way leads through a zone above your level, the guide estimates how often you would die on it. It takes that way only if it still saves three minutes with those deaths counted, and with two of them to be expected at most. Only where no such way saves enough may there be more, and then no more than on the safe way. The tracker tells you first. For one trip, the tracker's right-click menu has the safe way.")
   check("Lead round what is in the way", function() return S().waypoints ~= false end,
     function(v) S().waypoints = v; ns.fire("CE_NAV") end,
     "On foot the arrow goes by the corners of the way: through gates and passes, over bridges, round mountains, lakes and cliffs. The yards under it are the yards to walk. Off, it always points straight at the next stop.")
@@ -459,7 +472,7 @@ local function buildOptions(parent)
     for i, v in ipairs(steps) do if math.abs(v - cur) < 0.01 then nextV = steps[i % #steps + 1] end end
     S().arrowScale = nextV
   end)
-  check("Keep quests green or yellow (skip grey, hold orange and red; dungeon quests excepted)", function() return S().levelFilter ~= false end, function(v) S().levelFilter = v end)
+  check("Keep quests green or yellow (skip grey, hold orange and red; dungeon quests excepted)", function() return S().levelFilter ~= false end, function(v) S().levelFilter = v end, "What the guide leads you to. Auto accept has a rule of its own: even with this off it leaves orange and red quests to you, except dungeon quests, unless you also turn off \"Only automate quests in the story guide\".")
   check("Include story extras (lore quests that give little XP)", function() return S().storyExtras ~= false end, function(v) S().storyExtras = v end)
   check("Dungeon quests: the tracker's gold Dungeon line, and the question when one is ready", function() return S().dungeonLine ~= false end, function(v) S().dungeonLine = v; ns.fire("CE_NAV") end)
   check("A dungeon quest right beside your way takes the main line for a moment", function() return S().dungeonBeside ~= false end, function(v) S().dungeonBeside = v; ns.fire("CE_NAV") end)
@@ -488,16 +501,20 @@ local function buildOptions(parent)
 
   header("Quests")
   check("Auto accept quests", function() return S().autoAccept end, function(v) S().autoAccept = v end, "Accepts quests as soon as a quest giver offers them. Hold Shift while talking to skip it.")
-  check("Auto turn in quests", function() return S().autoTurnIn end, function(v) S().autoTurnIn = v end, "Hands in finished quests when you talk to the NPC. Hold Shift to skip it. With several rewards it waits for you unless the option below is on.")
+  check("Auto turn in quests", function() return S().autoTurnIn end, function(v) S().autoTurnIn = v end, "Hands in finished quests when you talk to the NPC. Hold Shift to skip it. With several rewards it waits for you, unless the guide picks the best one (below).")
   check("Only automate quests in the story guide", function() return S().autoGuideOnly ~= false end, function(v) S().autoGuideOnly = v end, "When on, auto accept and auto turn in only act on quests the guide includes.")
-  check("Auto pick the best quest reward", function() return S().autoReward end, function(v) S().autoReward = v end, "Picks the reward that's the biggest upgrade for your spec (the simulator for Enhancement Shaman, stat weights for others), or the one that sells for most if nothing is an upgrade, and takes it.")
-  check("Point out the best reward", function() return S().highlightReward ~= false end, function(v) S().highlightReward = v end, "Marks the best reward and names it in chat, without choosing for you.")
+  check("Auto pick the best quest reward", function() return S().autoReward end, function(v) S().autoReward = v end, "Picks the reward that's the biggest upgrade for your spec (the simulator for Enhancement Shaman, stat weights for others), or the one that sells for most if nothing is an upgrade, and takes it. While the gear suggestions are off (Gear advice, below) it never picks: you choose every reward.", gearOn)
+  check("Point out the best reward", function() return S().highlightReward ~= false end, function(v) S().highlightReward = v end, "Marks the best reward and names it in chat, without choosing for you.", gearOn)
   check("Turn on combat logging when I log in", function() return S().combatLog == true end, function(v) ns.Automation.combatLog(v) end,
     "The game then writes every fight to a file in its Logs folder, as /combatlog does. The guide sends that file nowhere. It grows by some megabytes an hour and is never deleted by itself.")
 
   header("Finding things")
   check("Mark the step's NPC and enemies when they come near", function() return S().marks ~= false end, function(v) S().marks = v end,
-    "Draws a star over the NPC to talk to, and a skull, cross, square and so on over the enemies the step asks for. Only you see them. They sit on the game's name plates, so turn those on (the V key for enemies). A unit that carries a raid mark keeps that instead.")
+    "Draws a star over the NPC to talk to, and a cross, square, moon and so on over the enemies the step asks for. Only you see them. They sit on the game's name plates, so turn those on (the V key for enemies). A unit that carries a raid mark keeps that instead.")
+  check("Active Targets: buttons for who the step wants", function() return S().targetPanel ~= false end, function(v) S().targetPanel = v; UI.refresh() end,
+    "A small window with a button for everybody the steps in hand want. A click targets the one nearest to you and, with the marks above on, puts a raid mark on them that your group sees too (never the skull). The game doesn't let such buttons change in a fight: they catch up when it ends.")
+  check("Active Items: buttons for what a quest wants used", function() return S().itemPanel ~= false end, function(v) S().itemPanel = v; UI.refresh() end,
+    "A small window with a button for each item of yours that a quest in hand wants used. A click uses it, as from your bags.")
   cycle(function()
     local key = ns.Assist and ns.Assist.key()
     return "Targeting key: " .. C.GOLD .. (key or "not set") .. "|r"
@@ -512,11 +529,11 @@ local function buildOptions(parent)
     function(v) if ns.Share then ns.Share.set(v) else S().share, S().shareAsked = v, true end end,
     "Swaps the quest data the guide collects (quest givers, turn-ins, levels, objective spots, flight masters) with group and guild members who also run the guide. No character names, chat, gear or location history are shared.")
   check("Also swap with guide users I target or mouse over", function() return S().share == true and S().shareNearby ~= false end,
-    function(v) S().shareNearby = v end,
+    function(v) if ns.Share then ns.Share.setNearby(v) else S().shareNearby = v end end,
     "Players following the same guide stand at the same quest givers. With sharing on, the guide sends one tiny hidden message to a player of your faction you target or mouse over; a copy of the guide answers and the two swap data. Anyone without the guide sees and hears nothing.")
   check("Keep my data ready for the uploader", function() return S().uploadCode ~= false end,
     function(v) S().uploadCode = v; if not v and ns.db then ns.db.uploadCode = nil end end,
-    "When the game saves (logout or /reload) the guide writes the code that Export shows into its saved file. The guide's uploader, a download of its own for Windows (" .. ns.UPLOADER_AT .. "), sends that code to the guide's author. Nothing leaves your PC unless you run it.")
+    "When the game saves (logout or /reload) the guide writes the code that Export shows into its saved file. The guide's uploader, a download of its own for Windows, Mac and Linux (" .. ns.UPLOADER_AT .. "), sends that code to the guide's author. Nothing leaves your PC unless you run it.")
   cycle(function() return "Your data as a code, for the guide's author or a friend" end, "Export", function() DC.show("export") end)
   cycle(function() return "Read a code another player gave you" end, "Import", function() DC.show("import") end)
 
@@ -529,9 +546,13 @@ local function buildOptions(parent)
   end, "Plan talents", function() if ns.Talents then ns.Talents.toggle(true) end end)
 
   header("Gear advice")
-  check("Show upgrade lines on item tooltips", function() return S().tooltips ~= false end, function(v) S().tooltips = v end)
-  check("Tell me in chat when a bag item is an upgrade", function() return S().toasts ~= false end, function(v) S().toasts = v end)
-  cycle(function() return "Spec for gear advice: " .. C.GOLD .. (ns.char.ui.spec or ("Auto: " .. (ns.state.specName or "?"))) .. "|r" end, "Change spec", function()
+  f.gearNote = words("These suggestions aren't accurate yet. The values behind them are still being measured, and some are far off.", 28) -- (goes when they are)
+  check("Show gear suggestions", gearOn, function(v) ns.Engine.show(v) end,
+    "Upgrades on item tooltips, in your bags and in dungeons, what stats are worth to you, and the best quest reward. Off for now, for every spec: the values behind them are still being measured, and some are far off.")
+  check("Show upgrade lines on item tooltips", function() return S().tooltips ~= false end, function(v) S().tooltips = v end, nil, gearOn)
+  check("Tell me in chat when a bag item is an upgrade", function() return S().toasts ~= false end, function(v) S().toasts = v end, nil, gearOn)
+  -- (the talent advice and the question about your trainer go by it as well, so it works either way)
+  cycle(function() return (gearOn() and "Spec for gear advice: " or "Spec for talents and trainer: ") .. C.GOLD .. (ns.char.ui.spec or ("Auto: " .. (ns.state.specName or "?"))) .. "|r" end, "Change spec", function()
     local id = ns.identity()
     local c = ns.Specs.CLASSES[id.class]; if not c then return end
     local list = {}
@@ -550,13 +571,9 @@ local function buildOptions(parent)
   check("Show the minimap button", function() return S().minimap ~= false end, function(v) S().minimap = v end)
 
   header("About")
-  local about = UI.text(body); about:SetPoint("TOPLEFT", 18, y - 4); about:SetWidth(390)
-  about:SetText("Jartin's Leveling Guide " .. tostring(ns.VERSION) .. " is free software under the " .. ns.LICENSE
+  f.about = words("Jartin's Leveling Guide " .. tostring(ns.VERSION) .. " is free software under the " .. ns.LICENSE
     .. ": use it, share it and change it. LICENSE.txt and NOTICE.txt in the addon's folder have the terms and name every source.\n"
-    .. C.GOLD .. ns.CREDIT .. "|r")
-  f.about = about
-  local aboutHeight = about.GetStringHeight and about:GetStringHeight() or 0
-  y = y - (((aboutHeight and aboutHeight > 12) and aboutHeight or 44) + 10)
+    .. C.GOLD .. ns.CREDIT .. "|r", 44)
 
   body:SetHeight(12 - y)
   f.refresh = function() for _, r in ipairs(refreshers) do r() end end

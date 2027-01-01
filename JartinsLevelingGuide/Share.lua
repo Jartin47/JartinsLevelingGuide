@@ -1,5 +1,5 @@
 -- Share.lua: swaps collected quest data with other players running the guide, in game.
--- Only quest, NPC, flight-path, dock, map-placement and dungeon-drop data is shared: no character names, chat,
+-- Only quest, NPC (innkeepers in codes alone), flight-path, dock, map-placement and dungeon-drop data is shared: no character names, chat,
 -- gear, flight paths you know, or location history.
 -- Off until you say yes (a one-time question on first login, or the Options window).
 --
@@ -47,8 +47,16 @@
 --      apart, packed into letters and digits that survive being pasted anywhere. One player's code carries
 --      what their whole circle found. tools/aggregate.py reads codes and saved-variables files into one data
 --      set and a report against the routes. /jlg import reads a code into another copy.
--- A code holds one more record kind, never sent in game:
+-- A code holds four more record kinds, never sent in game (another copy reads the last three without an error and keeps nothing of them):
 --   P|pid|quest|idx|zone|x|y|n                                      an objective hotspot another copy (pid) saw
+--   I|npc|name|zone|x|y|faction                                     an innkeeper this copy talked to (npc: the number; faction:
+--                                                                   which side's characters did, Neutral for both, empty for
+--                                                                   one noted before 2.28.5)
+--   A|quest|zone|x|y                                                where this copy picked up a quest that nobody gave, as far
+--                                                                   as the client said; only while no giver is known
+--   W|quest|idx|zone|x|y|n                                          a further spot of this copy's own for that part, beside its H,
+--                                                                   which holds the best one (n: how many finds lie round this
+--                                                                   one and round none before it); four at most
 local _, ns = ...
 local Sh = {}
 ns.Share = Sh
@@ -79,6 +87,8 @@ local function shareDB()
   d.received = d.received or 0
   d.got = d.got or {}     -- pid -> { zone = the digest we last received all of }: only what changed is asked for again
   d.gotAt = d.gotAt or {} -- pid -> when
+  d.marks = d.marks or {} -- a player's mark (below) -> the pid they first came with
+  d.same = d.same or {}   -- pid -> the pid it counts as: two ids of one player are one copy
   if not d.byId then d.got, d.gotAt, d.byId = {}, {}, 1 end -- (up to 2.16.0 under the zones' names, over other lines)
   if not d.pid or not tostring(d.pid):match("^%x%x%x%x%x%x$") then d.pid = string.format("%06x", math.random(0, 16777215)) end
   return d
@@ -96,6 +106,41 @@ local function background(key, job)
 end
 local peers = {}     -- pid -> { name = whisper target (memory only), lastReq, lastHello, lastAnswer, asked, sentZone }
 local inbound = {}   -- sender -> { t, n }  (memory only, for flood control)
+local oneCopy = {}   -- sender -> the pid they came with (memory only): one player is one copy, whatever ids they name
+-- And after the next login too. Names are never kept, so what is kept is a mark: a number below 65,536 made from the name and this copy's own id.
+-- It is no name and means nothing in another copy, and it is never sent; but whoever has the saved file and a list of names can try which of them fit. Two players
+-- with the same mark count as one copy: then their two words are one, which only keeps the guide from going by them.
+local MARKS = 1000
+function Sh.copyOf(pid)
+  pid = tostring(pid)
+  local same = ns.db and ns.db.share and ns.db.share.same
+  for _ = 1, 20 do
+    if not (same and same[pid]) then break end
+    pid = same[pid]
+  end
+  return pid
+end
+local function mark(d, who)
+  local h = 5381
+  for _, c in ipairs({ (d.pid .. who):byte(1, -1) }) do h = (h * 33 + c) % 16777213 end
+  return h % 65536
+end
+local function cameWith(d, who, pid)
+  local m = mark(d, who)
+  local first = d.marks[m]
+  if not first then
+    local n = 0
+    for _ in pairs(d.marks) do n = n + 1 end
+    if n < MARKS then d.marks[m] = pid end
+    return
+  end
+  local a, b = Sh.copyOf(first), Sh.copyOf(pid)
+  if a ~= b then
+    d.same[b] = a
+    if ns.Collector then ns.Collector.spotsChanged() end
+    if ns.Travel then ns.Travel.version = (ns.Travel.version or 0) + 1 end
+  end
+end
 
 -- ---------- encoding ----------
 local ESC = { ["\\"] = "\\\\", ["|"] = "\\p", ["\n"] = "\\n", ["\r"] = "\\r" }
@@ -169,8 +214,21 @@ local function zone(s, optional)
   if v then v = Z.key(v) end
   return v, good
 end
--- an NPC's number; an object's has a minus before it
-local function who(s) return number(s, -9999999, 9999999, true, true) end
+-- an NPC's number; an object's has a minus before it. 0 is none (tools/aggregate.py: the same).
+local function who(s)
+  local v, good = number(s, -9999999, 9999999, true, true)
+  if v == 0 then v = nil end
+  return v, good
+end
+-- May this be somebody's name? Until 2.28.1 a player who shared a quest was written down as its giver, and a copy that
+-- old still says so: a name without a number has to be one the guide knows itself.
+local function npc(name, id) return id ~= nil or ns.knownName(name) end
+-- Is that a copy from before 2.28.2 (or of no version it tells)? It counted a drop once for every line of the chat.
+local function countedLines(v)
+  local a, b, c = tostring(v):match("^(%d+)%.(%d+)%.?(%d*)")
+  a, b, c = tonumber(a), tonumber(b), tonumber(c) or 0
+  return not a or a < 2 or (a == 2 and (b < 28 or (b == 28 and c < 2)))
+end
 -- the quest an H or P line speaks of: "#1690", or a title
 local function quest(r, s)
   local id = type(s) == "string" and s:match("^#(%d+)$")
@@ -184,7 +242,7 @@ local function quest(r, s)
   return good
 end
 -- returns a record table or nil
--- full: the line comes from an export code, which may also hold R and P records (never accepted off the wire)
+-- full: the line comes from an export code, which may also hold P, W, I and A records (never accepted off the wire)
 function Sh.parse(f, full)
   local kind = f[1]
   local relayed = kind == "R" or nil -- (R: the same fields as Q, for parts the sender only heard of)
@@ -208,11 +266,11 @@ function Sh.parse(f, full)
     gId, good = who(f[14]); ok = ok and good
     tId, good = who(f[15]); ok = ok and good
     if not ok then return nil end
-    if gName and gZone and gx and gy then r.giver = { name = gName, id = gId, zone = gZone, x = gx, y = gy } end
-    if tName and tZone and tx and ty then r.turnin = { name = tName, id = tId, zone = tZone, x = tx, y = ty } end
+    if gName and gZone and gx and gy and npc(gName, gId) then r.giver = { name = gName, id = gId, zone = gZone, x = gx, y = gy } end
+    if tName and tZone and tx and ty and npc(tName, tId) then r.turnin = { name = tName, id = tId, zone = tZone, x = tx, y = ty } end
     return r
-  elseif kind == "H" and #f == 7 then
-    local r, ok, good = { kind = "H" }, true
+  elseif (kind == "H" or full and kind == "W") and #f == 7 then
+    local r, ok, good = { kind = kind }, true
     ok = quest(r, f[2])
     r.idx, good = number(f[3], 1, 10, false, true); ok = ok and good
     r.zone, good = zone(f[4]); ok = ok and good
@@ -231,6 +289,23 @@ function Sh.parse(f, full)
     r.y, good = number(f[7], 0, 100); ok = ok and good
     r.n, good = number(f[8], 1, 1000, false, true); ok = ok and good
     return ok and r or nil
+  elseif full and kind == "I" and #f == 7 then
+    local r, ok, good = { kind = "I" }, true
+    r.id, good = number(f[2], 1, 9999999, false, true); ok = ok and good
+    r.name, good = text(f[3], 48); ok = ok and good
+    r.zone, good = zone(f[4]); ok = ok and good
+    r.x, good = number(f[5], 0, 100); ok = ok and good
+    r.y, good = number(f[6], 0, 100); ok = ok and good
+    r.faction = f[7] ~= "" and f[7] or nil
+    if r.faction and r.faction ~= "Alliance" and r.faction ~= "Horde" and r.faction ~= "Neutral" then ok = false end
+    return ok and r or nil
+  elseif full and kind == "A" and #f == 5 then
+    local r, ok, good = { kind = "A" }, true
+    ok = quest(r, f[2])
+    r.zone, good = zone(f[3]); ok = ok and good
+    r.x, good = number(f[4], 0, 100); ok = ok and good
+    r.y, good = number(f[5], 0, 100); ok = ok and good
+    return ok and r or nil
   elseif (kind == "F" or kind == "G") and (#f == 6 or #f == 7) then
     local r, ok, good = { kind = "F" }, true
     r.name, good = text(f[2], 48); ok = ok and good
@@ -240,7 +315,7 @@ function Sh.parse(f, full)
     r.id, good = who(f[7]); ok = ok and good
     r.faction = f[6]
     if r.faction ~= "Alliance" and r.faction ~= "Horde" and r.faction ~= "Neutral" then ok = false end
-    return ok and r or nil
+    return ok and npc(r.name, r.id) and r or nil
   elseif kind == "Z" and #f == 8 then
     local r, ok, good = { kind = "Z" }, true
     r.zone, good = zone(f[2]); ok = ok and good
@@ -304,20 +379,45 @@ local function questZone(e)
   return Z.code((e.giver and e.giver.zone) or (e.turnin and e.turnin.zone) or "?")
 end
 local function effSeen(e) return math.max(e.seen or 0, e.rseen or 0, 1) end
--- the sender's own sightings for one quest, one entry per objective and zone
-local function localHotspots(e)
+-- What is gathered over a whole area has no single place. Beside the best spot (at) a code names further ones: of the finds more than
+-- APART units of the zone's map from every spot chosen before, again the one with the most others round it, SPOTS in all.
+-- (tools/aggregate.py chooses the same from a saved file: _further.)
+local APART, SPOTS = 5, 5
+local function beyond(finds, at)
+  local rest = {}
+  for _, p in ipairs(finds) do
+    local dx, dy = p.x - at.x, p.y - at.y
+    if dx * dx + dy * dy > APART * APART then rest[#rest + 1] = p end
+  end
+  return rest
+end
+local function further(finds, at)
+  local out, rest = {}, beyond(finds, at)
+  while #rest > 0 and #out < SPOTS - 1 do
+    at = ns.Collector.middle(rest)
+    local left = beyond(rest, at)
+    at.n = #rest - #left
+    out[#out + 1], rest = at, left
+  end
+  return out
+end
+-- the sender's own sightings for one quest, one entry per objective and zone. full: with the further spots of each
+local function localHotspots(e, full)
   local out = {}
   for idx, list in pairs(e.areas or {}) do
     if type(idx) == "number" and idx >= 1 and idx <= 10 then
       local byZone = {}
       for _, p in ipairs(list) do
         if p.zone and p.x and p.y then
-          local z = byZone[p.zone] or { n = 0, x = 0, y = 0 }
-          z.n, z.x, z.y = z.n + 1, z.x + p.x, z.y + p.y
+          local z = byZone[p.zone] or {}
+          z[#z + 1] = { x = p.x, y = p.y, n = 1 }
           byZone[p.zone] = z
         end
       end
-      for zone, z in pairs(byZone) do out[#out + 1] = { idx = idx, zone = zone, x = z.x / z.n, y = z.y / z.n, n = z.n } end
+      for zone, z in pairs(byZone) do -- (a spot where somebody was, never the average: Collector.lua, C.middle)
+        local at = ns.Collector.middle(z)
+        out[#out + 1] = { idx = idx, zone = zone, x = at.x, y = at.y, n = #z, more = full and further(z, at) or {} }
+      end
     end
   end
   table.sort(out, function(a, b) if a.idx ~= b.idx then return a.idx < b.idx end return Z.code(a.zone) < Z.code(b.zone) end)
@@ -339,7 +439,7 @@ end
 -- what it only heard from others (the "heard" half, which = 2). Keeping seen and heard apart lets the guide's
 -- author count how many players saw a thing, however many copies passed it on, and lets two copies skip what
 -- hasn't changed. skip: a peer's id; what this copy heard from that very peer isn't sent back to it.
--- full (an export code): also P, the hotspots other copies saw, each under that copy's id.
+-- full (an export code): also W, its further spots for a part, A, where this copy picked it up from nobody, and P, the hotspots other copies saw, each under that copy's id.
 local function reportQuest(lines, key, e, full, which, skip)
   which = which or 3
   local title = e.title or key
@@ -350,9 +450,12 @@ local function reportQuest(lines, key, e, full, which, skip)
   local own = (e.seen or 0) >= 1 or g or t or not (e.from and next(e.from))
   if which % 2 == 1 then
     if own then lines[#lines + 1] = questFields("Q", title, e, g, t, math.max(e.seen or 0, 1)) end
-    for _, h in ipairs(localHotspots(e)) do
+    for _, h in ipairs(localHotspots(e, full)) do
       lines[#lines + 1] = Sh.encode({ "H", ref, h.idx, Z.code(h.zone), num(h.x), num(h.y), h.n })
+      for _, w in ipairs(h.more) do lines[#lines + 1] = Sh.encode({ "W", ref, h.idx, Z.code(h.zone), num(w.x), num(w.y), w.n }) end
     end
+    local at = full and not g and not e.giver and e.taken
+    if at and at.zone and at.x and at.y then lines[#lines + 1] = Sh.encode({ "A", ref, Z.code(at.zone), num(at.x), num(at.y) }) end
   end
   if which < 2 then return end
   local hg = e.giver and e.giver.r and e.giver or nil
@@ -458,11 +561,12 @@ local function put(group, zone, v)
   l[#l + 1] = v
 end
 local function index(c)
-  local ix = { quests = {}, flight = {}, nodes = {}, docks = {} }
+  local ix = { quests = {}, flight = {}, nodes = {}, docks = {}, inns = {} }
   for key, e in pairs(c.quests) do put(ix.quests, questZone(e), key) end
   for key, f in pairs(c.flight) do if f.zone then put(ix.flight, Z.code(f.zone), key) end end
   for key, n in pairs(taxiNodes(c)) do if ownNode(n) then put(ix.nodes, Z.code(n.zone), key) end end
   for _, k in ipairs(ownDocks(c)) do put(ix.docks, Z.code(k.e.zone), k) end
+  for key, i in pairs(c.inns) do if type(key) == "number" and key > 0 and i.name and i.zone and i.x and i.y then put(ix.inns, Z.code(i.zone), key) end end
   return ix
 end
 local NONE = {}
@@ -499,6 +603,12 @@ function Sh.zoneLines(zone, yield, ix, full, which, skip)
       if yield then yield() end
     end
     flight("F", false)
+    local keepers = full and ix.inns[zone] or NONE -- (every one of them this copy's own)
+    table.sort(keepers)
+    for _, key in ipairs(keepers) do
+      local i = c.inns[key]
+      lines[#lines + 1] = Sh.encode({ "I", key, i.name, zone, num(i.x), num(i.y), i.faction or "" })
+    end
     local zl = c.zones and c.zones[place] and zoneFitLine(place)
     if zl then lines[#lines + 1] = zl end
     local nodes = ix.nodes[zone] or NONE
@@ -617,25 +727,26 @@ local function putPeer(slot, pid, value, same, cap)
 end
 local CAP_ZONES, CAP_NODES, CAP_DUNGEONS, CAP_ITEMS, CAP_PEERS = 300, 400, 150, 400, 40
 local CAP_SAID = 12 -- copies whose own words about a quest's giver or turn-in are kept
+local CAP_SEEN = 50 -- how often a copy says it saw something: more is cut to this, so nobody wins by a big number
 local function sameText(a, b) return a == b end
 -- one record per quest, by its id; the side seen more often wins; spots within 2 map units are the same spot
-function Sh.merge(r, pid)
+-- v: the version of the copy it came from
+function Sh.merge(r, pid, v)
   local c = collected()
   if not c or not r then return false end
   local changed = false
   if r.kind == "Q" then
+    local seen = math.min(r.seen, CAP_SEEN)
     local e, learned = ns.Collector.record(r.id, r.title)
     if not e then
       e = ns.Collector.record(r.id, r.title, true)
-      e.faction, e.rseen = UnitFactionGroup and UnitFactionGroup("player") or nil, r.seen
+      e.faction, e.rseen = UnitFactionGroup and UnitFactionGroup("player") or nil, seen
       changed = true
     end
-    local theirs = r.seen > effSeen(e)
+    local theirs = seen > effSeen(e)
     if learned then changed = true end
-    if r.level and (e.level == nil or (theirs and e.level ~= r.level)) then
-      e.level = r.level; changed = true
-      if ns.Nav and ns.Nav.learnLevel then pcall(ns.Nav.learnLevel, r.id or r.title, r.level) end
-    end
+    -- (a level from another copy is kept for the guide's author; the guide goes by its own and by your quest log)
+    if r.level and (e.level == nil or (theirs and e.level ~= r.level and (e.seen or 0) < 1)) then e.level = r.level; changed = true end
     for _, part in ipairs({ "giver", "turnin" }) do
       local mine, inc = e[part], r[part]
       if inc then
@@ -645,13 +756,14 @@ function Sh.merge(r, pid)
         if not r.relayed then
           e.said = e.said or {}
           e.said[part] = e.said[part] or {}
-          local line = table.concat({ inc.name, Z.code(inc.zone), inc.x, inc.y, r.seen, inc.id or "" }, "|")
+          local line = table.concat({ inc.name, Z.code(inc.zone), inc.x, inc.y, seen, inc.id or "" }, "|")
           if putPeer(e.said[part], pid, line, sameText, CAP_SAID) then
             changed = true
           end
         end
         -- a part taken from a peer is marked (r), and one this copy saw itself is kept beside it (e.own): the
-        -- record that goes back to the guide's author can then tell seen from heard
+        -- record that goes back to the guide's author can then tell seen from heard. The guide itself goes by what
+        -- this copy saw, and by others only where two say the same (Collector.lua)
         -- (r is the peer it came from, so it isn't sent back to them; h marks what that peer only passed on)
         inc.r, inc.h = pid, r.relayed and 1 or nil
         if not mine then e[part] = inc; changed = true
@@ -662,7 +774,8 @@ function Sh.merge(r, pid)
         end
       end
     end
-    if theirs then e.rseen = r.seen; changed = true end
+    ns.Collector.giverKnown(e)
+    if theirs then e.rseen = seen; changed = true end
     if changed then credit(e, pid) end -- credit a peer only for what it added
     return changed
   elseif r.kind == "H" then
@@ -680,6 +793,7 @@ function Sh.merge(r, pid)
       if count >= 40 then return false end
     end
     slot[key] = { zone = r.zone, x = r.x, y = r.y, n = math.min(r.n, 50) } -- each peer counts once, replaced on resend
+    ns.Collector.spotsChanged(e)
     credit(e, pid)
     return true
   elseif r.kind == "P" then
@@ -696,7 +810,8 @@ function Sh.merge(r, pid)
     local old = slot[key]
     if old and (old.n or 0) >= n then return false end -- what we hold is as new: a count only grows
     if not old and count(slot, 40) >= 40 then return false end
-    slot[key] = { zone = r.zone, x = r.x, y = r.y, n = n }
+    slot[key] = { zone = r.zone, x = r.x, y = r.y, n = n, via = pid ~= r.pid and pid or nil } -- (via: whose code brought it)
+    ns.Collector.spotsChanged(e)
     return true
   elseif r.kind == "F" then
     if c.flight[r.id or r.name] then return false end
@@ -749,7 +864,7 @@ function Sh.merge(r, pid)
       if count(c.loot, CAP_DUNGEONS) >= CAP_DUNGEONS then return false end
       list = {}
     end
-    local size = count(list)
+    local size, once = count(list), countedLines(v)
     local changed = false
     for _, it in ipairs(r.items) do
       local e = list[it.id]
@@ -760,7 +875,7 @@ function Sh.merge(r, pid)
       end
       if e then
         e.r = e.r or {}
-        if putPeer(e.r, pid, it.n, function(a, b) return a == b end, CAP_PEERS) then changed = true end
+        if putPeer(e.r, pid, once and 1 or it.n, function(a, b) return a == b end, CAP_PEERS) then changed = true end
         if not next(e.r) then e.r = nil end
         if not e.link and ns.Collector and ns.Collector.itemLink then e.link = ns.Collector.itemLink(it.id) end
       end
@@ -770,6 +885,41 @@ function Sh.merge(r, pid)
     return changed
   end
   return false
+end
+
+-- Drops everything other copies told this one, and keeps what it saw itself (/jlg share forget). Says of how many quests
+-- something went.
+function Sh.forget()
+  local c, d = collected(), shareDB()
+  if not c or not d then return 0 end
+  local n = 0
+  for key, e in pairs(c.quests) do
+    if type(e) == "table" then
+      local g, t = ownPart(e, "giver"), ownPart(e, "turnin")
+      local heard = e.from and next(e.from) and true or false
+      if heard or e.said or e.rareas or e.own then n = n + 1 end
+      if heard and (e.seen or 0) < 1 and not g and not t and not (e.areas and next(e.areas)) then c.quests[key] = nil
+      else e.giver, e.turnin, e.own, e.said, e.from, e.rareas, e.rseen = g, t, nil, nil, nil, nil, nil end
+    end
+  end
+  for key, f in pairs(c.flight) do if type(f) == "table" and f.shared then c.flight[key] = nil end end
+  for _, nd in pairs(taxiNodes(c)) do
+    if nd.shared then nd.zone, nd.x, nd.y, nd.cx, nd.cy, nd.shared = nil, nil, nil, nil, nil, nil end -- (its name stays: you may know the path)
+  end
+  c.rzones, c.rdocks = nil, nil
+  for where, list in pairs(c.loot or {}) do
+    for id, e in pairs(list) do
+      e.r = nil
+      if (e.n or 0) < 1 then list[id] = nil end
+    end
+    if not next(list) then c.loot[where] = nil end
+  end
+  d.peers, d.got, d.gotAt, d.marks, d.same = {}, {}, {}, {}, {}
+  ns.Collector.spotsChanged()
+  ns.db.uploadCode = nil -- (it holds what went; the next save makes a new one)
+  if ns.Travel then ns.Travel.version = (ns.Travel.version or 0) + 1 end
+  ns.fire("CE_NAV")
+  return n
 end
 
 -- ---------- sending ----------
@@ -803,6 +953,7 @@ end
 local pump, wantFeed
 -- data = true: a data line for one player (their own queue); otherwise it goes first
 function Sh.queue(msg, chan, target, data)
+  if not Sh.enabled() then return false end
   if #msg > MAX_LEN or #urgent + feedN >= OUTBOX_CAP then return false end
   local m = { msg = msg, chan = chan, target = target }
   if data and target then
@@ -840,6 +991,12 @@ local function wentOut(name)
   turnAt = turnAt + 1 -- the next player's turn
   if todo[name] and q.n - q.at + 1 < FEED_LOW then wantFeed() end
 end
+-- Off means off: nothing that waits goes out any more, no answer goes on being built, and whoever was in the middle of a swap is forgotten, so that
+-- it starts afresh when sharing is turned on again.
+function Sh.stop()
+  urgent, feeds, turn, turnAt, feedN, todo = {}, {}, {}, 1, 0, {}
+  for pid in pairs(peers) do peers[pid] = nil end
+end
 local function noteWhisper(name)
   local t = GetTime()
   if not whispered[name] then
@@ -848,6 +1005,11 @@ local function noteWhisper(name)
   whispered[name] = t
 end
 function Sh.pump(elapsed)
+  if not Sh.enabled() then
+    if Sh.pending() > 0 or next(todo) then Sh.stop() end
+    if pump then pump:Hide() end
+    return
+  end
   elapsed = elapsed or 0
   tokens = math.min(BURST, tokens + elapsed * rate)
   if hold > 0 then hold = hold - elapsed end
@@ -928,6 +1090,51 @@ do
   end
 end
 
+-- ---------- who is answered ----------
+-- With "players I target or mouse over" switched off the guide swaps with your group, your guild and its author's characters only: anybody else gets
+-- no answer, and nothing they send is taken in.
+local CLOSE = { GUILD = true, OFFICER = true, PARTY = true, RAID = true, INSTANCE_CHAT = true }
+local mates = {} -- who was heard in the guild's channel (memory only)
+local function is(f, ...)
+  local ok, v = pcall(f, ...)
+  v = ok and plain(v) or nil
+  return v ~= nil and v ~= false
+end
+local function guildMate(name, short)
+  if mates[name] then return true end
+  if not (IsInGuild and plain(IsInGuild())) then return false end
+  if C_GuildInfo and C_GuildInfo.MemberExistsByName and (is(C_GuildInfo.MemberExistsByName, name) or is(C_GuildInfo.MemberExistsByName, short)) then return true end
+  local ok, n = pcall(GetNumGuildMembers)
+  for i = 1, ok and tonumber(plain(n)) or 0 do
+    local ok2, who = pcall(GetGuildRosterInfo, i)
+    who = ok2 and plain(who) or nil
+    if who == name or who == short then return true end
+  end
+  return false
+end
+function Sh.welcome(name, chan)
+  if CLOSE[chan or ""] then
+    if chan == "GUILD" or chan == "OFFICER" then mates[name] = true end
+    return true
+  end
+  if S().shareNearby ~= false then return true end
+  local ok, short = pcall(Ambiguate, name, "none") -- (as the client calls somebody of your own realm: without it)
+  short = ok and plain(short) or name
+  if is(UnitInParty, short) or is(UnitInRaid, short) or guildMate(name, short) then return true end
+  for _, home in ipairs(Sh.homeNames()) do if home == name or home == short then return true end end
+  return false
+end
+function Sh.setNearby(on)
+  S().shareNearby = on and true or false
+  if on then return end
+  local names = {}
+  for name in pairs(todo) do names[name] = true end
+  for name in pairs(feeds) do names[name] = true end
+  for _, m in ipairs(urgent) do if m.chan == "WHISPER" and m.target then names[m.target] = true end end
+  for name in pairs(names) do if not Sh.welcome(name) then Sh.dropTarget(name) end end
+  for pid, p in pairs(peers) do if not (p.name and Sh.welcome(p.name)) then peers[pid] = nil end end
+end
+
 -- ---------- answering a request ----------
 -- What a peer asked for goes a zone at a time: the next zone's lines are built (in the background) only when
 -- the last ones have nearly gone, so the queue stays short however much there is to send. After a zone's last
@@ -948,6 +1155,7 @@ local function feed()
     while job and todo[name] == job and job.zones[job.at] do
       local q = feeds[name]
       if q and q.n - q.at + 1 >= FEED_LOW then break end
+      if not Sh.welcome(name) then Sh.dropTarget(name); break end
       if not known then known, ix = Sh.zones(), index(c) end
       local zone, mask = job.zones[job.at], job.masks[job.zones[job.at]] or 3
       job.at = job.at + 1
@@ -1031,7 +1239,10 @@ function Sh.hello(chan, target, reply)
 end
 function Sh.broadcast()
   if not Sh.enabled() then return end
-  if inGuild() then Sh.hello("GUILD") end
+  if inGuild() then
+    if S().shareNearby == false then pcall(C_GuildInfo and C_GuildInfo.GuildRoster or GuildRoster) end -- (who is in it: see Sh.welcome)
+    Sh.hello("GUILD")
+  end
   if inRaid() then Sh.hello("RAID") elseif inParty() then Sh.hello("PARTY") end
 end
 
@@ -1043,7 +1254,7 @@ end
 local function onHello(f, sender)
   local pid = f[2]
   local p = peer(pid)
-  p.name = sender
+  p.name, p.v = sender, f[3]
   local t = GetTime()
   if p.lastReq and t - p.lastReq < REQ_COOLDOWN then return end
   -- tell them what we have too (once per cooldown), so the sync runs both ways
@@ -1072,6 +1283,7 @@ local function onHello(f, sender)
   ns.after(2, function()
     p.flushPending = false
     withDigests(function(mine)
+      if not Sh.enabled() or peers[pid] ~= p then return end -- (switched off meanwhile)
       -- ask for the zones where they hold something we don't: not ours to the letter, and not what we already
       -- received all of from them (share.got)
       local d = shareDB()
@@ -1115,7 +1327,7 @@ local greeted, greetedN = {}, 0
 local lastPing, pingHour, pingCount = -1000, -10000, 0
 local function onPing(f, sender)
   local p = peer(f[2])
-  p.name = sender
+  p.name, p.v = sender, f[3]
   local t = GetTime()
   if p.lastHello and t - p.lastHello < REQ_COOLDOWN then return end
   -- A copy that many others greet at once (the author's) answers as many as it can keep up with; the rest get
@@ -1220,6 +1432,7 @@ local function onReq(f, sender)
   p.answerPending = true
   ns.after(1, function()
     p.answerPending = false
+    if not Sh.enabled() or peers[f[2]] ~= p then return end -- (switched off meanwhile)
     local zones, masks = {}, p.reqZones or {}
     for z in pairs(masks) do zones[#zones + 1] = z end
     p.reqZones, p.reqN = {}, 0
@@ -1251,12 +1464,21 @@ function Sh.receive(prefix, msg, chan, sender)
   if not fl or t - fl.t > 60 then fl = { t = t, n = 0 }; inbound[sender] = fl end
   fl.n = fl.n + 1
   if fl.n > IN_CAP then return end
+  if S().shareNearby == false or CLOSE[chan or ""] then -- (looked up once a minute for each sender)
+    if fl.ok == nil or CLOSE[chan or ""] then fl.ok = Sh.welcome(sender, chan) end
+    if not fl.ok then return end
+  end
   local f = Sh.decode(msg)
   if not f or #f < 2 then return end
   local d = shareDB()
   local kind = f[1]
   if kind == "HELLO" or kind == "REQ" or kind == "PING" then
     if not tostring(f[2]):match("^%x%x%x%x%x%x$") or f[2] == d.pid then return end
+    local ok, who = pcall(Ambiguate, sender, "none") -- (the same player with and without the realm's name)
+    who = ok and plain(who) or sender
+    if (oneCopy[who] or f[2]) ~= f[2] then return end -- (a second id from the same player would make two of one)
+    oneCopy[who] = f[2]
+    cameWith(d, who, f[2])
     if kind == "HELLO" then onHello(f, sender) elseif kind == "REQ" then onReq(f, sender) else onPing(f, sender) end
     return
   end
@@ -1291,7 +1513,7 @@ function Sh.receive(prefix, msg, chan, sender)
   local r = Sh.parse(f)
   if not r then return end
   d.received = d.received + 1
-  if Sh.merge(r, pid) then d.peers[pid] = true end
+  if Sh.merge(r, pid, peers[pid].v) then d.peers[pid] = true end
 end
 
 -- ---------- export and import codes ----------
@@ -1390,7 +1612,9 @@ function Sh.reportLines(yield)
   if not c then return lines end
   local ix = index(c)
   local zones = {}
-  for z in pairs(Sh.zones()) do zones[#zones + 1] = z end
+  local held = Sh.zones()
+  for z in pairs(ix.inns) do held[z] = true end -- (not in Sh.zones: what copies tell each other in game holds no innkeepers)
+  for z in pairs(held) do zones[#zones + 1] = z end
   table.sort(zones)
   for _, zone in ipairs(zones) do
     for _, l in ipairs(Sh.zoneLines(zone, yield, ix, true)) do lines[#lines + 1] = l end
@@ -1544,19 +1768,20 @@ function Sh.importCode(s, done)
     local read, merged, bad, damaged, pids = 0, 0, 0, 0, {}
     for _, c in ipairs(good) do
       local payload = Sh.unpackText(c.body, 2000000, yield)
-      local first, ok = true, payload ~= nil and string.format("%06x", hash(payload)) == c.sum
+      local first, ok, v = true, payload ~= nil and string.format("%06x", hash(payload)) == c.sum, nil
       for line in (ok and payload or ""):gmatch("[^\n]+") do
         if first then
           first = false
           local h = Sh.decode(line)
           if not h or h[1] ~= "JLG" or h[4] ~= c.pid then ok = false; break end
+          v = h[3]
         else
           read = read + 1
           if read > CODE_LINES then break end
           local f = Sh.decode(line)
           local r = f and Sh.parse(f, true)
           if r then
-            if Sh.merge(r, c.pid) then merged = merged + 1; pids[c.pid] = true end
+            if Sh.merge(r, c.pid, v) then merged = merged + 1; pids[c.pid] = true end
           else
             bad = bad + 1
           end
@@ -1609,7 +1834,7 @@ function Sh.set(on)
   if on then
     ns.after(1, Sh.broadcast)
     ns.after(5, function() Sh.callHome() end)
-  end
+  else Sh.stop() end
 end
 local function ask()
   local s = S()
@@ -1636,6 +1861,10 @@ function Sh.slash(arg)
     if ns.DataCode then ns.DataCode.show(arg) end
   elseif arg == "on" then Sh.set(true); ns.print("quest data sharing is on.")
   elseif arg == "off" then Sh.set(false); ns.print("quest data sharing is off.")
+  elseif arg == "forget" then
+    local n = Sh.forget()
+    ns.print("dropped what other players' copies told yours (" .. n .. (n == 1 and " quest" or " quests") .. "). What you saw yourself is untouched."
+      .. (Sh.enabled() and " Sharing is on, so new data comes in as you meet others." or ""))
   elseif Sh.enabled() then Sh.broadcast(); ns.print("asked group and guild for quest data.")
   else ns.print("quest data sharing is off. Type /jlg share on to turn it on.") end
 end

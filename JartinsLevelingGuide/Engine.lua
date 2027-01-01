@@ -4,6 +4,9 @@ local _, ns = ...
 local E = {}
 ns.Engine = E
 ns.state = ns.state or {}
+-- "Hide gear suggestions for all specs." (the owner, 2027-01-01): the stat weights behind them aren't measured yet, and some are far off. So
+-- everything that judges an item by them asks here first, and the option is off for everybody: a setting of its own, whatever the older ones say.
+function E.shown() return ns.db ~= nil and ns.db.settings.gearSuggestions == true end
 local S, Sim, D = ns.Specs, ns.Sim, ns.Data
 
 -- A job may use this much of each frame. A frame at 60 a second is 16.7 ms, so this is under a tenth of one
@@ -115,7 +118,7 @@ function E.context(breathe)
   ctx.have = { hit = math.max(hit, worn.hit), exp = math.max(ctx.stats.exp or 0, worn.exp) }
   local second = ctx.gear.SecondaryHand
   if second and second.weapon and spec and spec.weapon then ctx.have.hitPast = spec.weapon.offHit end
-  ctx.bags = ns.readBagGear(breathe)
+  ctx.bags = E.shown() and ns.readBagGear(breathe) or {} -- (read only to judge them)
   ctx.ranks = ns.talentRanks(talents)
   -- the simulator weighs gear with the talents you plan to have, not only the ones you have now
   ctx.simRanks = ctx.ranks
@@ -331,10 +334,19 @@ function E.compare(ctx, item, quick)
   if ctx.useSim and ctx.dps then
     r.gain, r.pct, r.kind = gain * ctx.dpsPerMain, gain * ctx.dpsPerMain / ctx.dps * 100, "dps"
   else
-    r.pct = ctx.total and ctx.total > 0 and gain / ctx.total * 100 or 0
+    -- nothing you wear counts for your spec yet (a young caster in plain cloth): no share of it to name, and an upgrade all the same
+    r.first = not (ctx.total and ctx.total > 0) and gain > 0 or nil
+    r.pct = r.first and 100 or ctx.total and ctx.total > 0 and gain / ctx.total * 100 or 0
   end
   return r
 end
+-- which of two is the bigger upgrade
+function E.better(a, b)
+  if a.pct ~= b.pct then return a.pct > b.pct end
+  return (a.gain or 0) > (b.gain or 0)
+end
+-- how much of one, in words
+function E.share(r, form) return r.first and "upgrade" or string.format(form or "%+.1f%%", r.pct) end
 -- A two-hander for the simulated spec by stat weights alone: no fights, so it is instant, and rough (it can't
 -- see a weapon's proc). Tooltips show this until the real figure is in.
 local function roughWeapon(ctx, item)
@@ -395,12 +407,49 @@ local function useBase(ctx)
   return base
 end
 
+-- your damage alone, for the character page: one run, kept until your gear or talents change
+local dealt = {}
+local function damage(ctx)
+  local key = baseKey(ctx)
+  if bases[key] then return bases[key].dps end
+  if dealt.key ~= key then dealt.key, dealt.dps = key, (simChunked(ctx.level, ctx.sheet, ctx.weapon, ctx.t, SIM_FIGHTS, 11)) end
+  return dealt.dps
+end
+
 -- ---------- full evaluation ----------
+local function talentAdviceFor(ctx)
+  local advice = {}
+  local planned = ns.Talents and ns.Talents.plan and #ns.Talents.plan().order > 0
+  if planned then
+    for _, n in ipairs(ns.Talents.nextPicks(5, ctx.trees)) do advice[#advice + 1] = { name = n.name, have = n.have, want = n.want } end
+  else
+    -- no plan: the guide's build for your spec, as far as your level goes (TalentPaths.lua)
+    local adv = ns.Talents and ns.Talents.pathAdvice and ns.Talents.pathAdvice(ctx.id.class, ctx.specName, ctx.level, ctx.ranks)
+    for i = 1, math.min(5, adv and #adv or 0) do advice[#advice + 1] = adv[i] end
+  end
+  return advice, planned or false
+end
+local function publish(recs)
+  E.generation = (E.generation or 0) + 1
+  recs.gen = E.generation
+  ns.state.recs = recs
+  if ns.char then ns.char.recommendations = recs end
+end
 local function evaluate()
   local ctx = E.context(E.yield)
   ctx.tips = {}
   ns.state.specName = ctx.specName
   if ns.char then ns.char.spec = ctx.specName end
+  if not E.shown() then
+    -- the suggestions are hidden: your spec, your talents and your damage, and nothing about an item
+    local dps = ctx.useSim and damage(ctx) or nil
+    local advice, planned = talentAdviceFor(ctx)
+    ns.state.ctx = nil
+    publish({ updated = ns.now(), level = ctx.level, class = ctx.id.class, spec = ctx.specName, role = ctx.spec and ctx.spec.role,
+      simulated = ctx.useSim or false, planned = ctx.planned or false, dps = dps, talentAdvice = advice, talentPlan = planned, unspent = ctx.talents.unspent })
+    ns.fire("CE_RECS", ns.state.recs)
+    return
+  end
   local targets = {}
   if ctx.useSim then
     targets = useBase(ctx).targets
@@ -423,33 +472,21 @@ local function evaluate()
   for _, item in ipairs(ctx.bags) do
     local r = E.compare(ctx, item)
     if r and r.gain > 0.05 then
-      ups[#ups + 1] = { name = item.name, link = item.link, gain = r.gain, pct = r.pct, kind = r.kind, vs = r.vs, with = r.with,
+      ups[#ups + 1] = { name = item.name, link = item.link, gain = r.gain, pct = r.pct, first = r.first, kind = r.kind, vs = r.vs, with = r.with,
         needsLevel = item.needsLevel, bag = item.bag, slot = item.slot }
     end
     E.yield()
   end
-  table.sort(ups, function(a, b) return a.pct > b.pct end)
+  table.sort(ups, E.better)
 
-  -- talents
-  local talentAdvice = {}
-  local planned = ns.Talents and ns.Talents.plan and #ns.Talents.plan().order > 0
-  if planned then
-    for _, n in ipairs(ns.Talents.nextPicks(5, ctx.trees)) do talentAdvice[#talentAdvice + 1] = { name = n.name, have = n.have, want = n.want } end
-  else
-    -- no plan: the guide's build for your spec, as far as your level goes (TalentPaths.lua)
-    local adv = ns.Talents and ns.Talents.pathAdvice and ns.Talents.pathAdvice(ctx.id.class, ctx.specName, ctx.level, ctx.ranks)
-    for i = 1, math.min(5, adv and #adv or 0) do talentAdvice[#talentAdvice + 1] = adv[i] end
-  end
-
+  local talentAdvice, planned = talentAdviceFor(ctx)
+  if not E.shown() then return end -- (turned off meanwhile)
   local recs = {
     updated = ns.now(), level = ctx.level, class = ctx.id.class, spec = ctx.specName, role = ctx.spec and ctx.spec.role,
     simulated = ctx.useSim or false, planned = ctx.planned or false, dps = ctx.dps, weights = ctx.weights, have = ctx.have, upgrades = ups, weaponTargets = targets,
-    talentAdvice = talentAdvice, talentPlan = planned or false, unspent = ctx.talents.unspent,
+    talentAdvice = talentAdvice, talentPlan = planned, unspent = ctx.talents.unspent,
   }
-  E.generation = (E.generation or 0) + 1
-  recs.gen = E.generation
-  ns.state.recs = recs
-  if ns.char then ns.char.recommendations = recs end
+  publish(recs)
 
   -- tell the player about new upgrades once
   if ns.db and ns.db.settings.toasts then
@@ -457,7 +494,7 @@ local function evaluate()
     for _, u in ipairs(ups) do
       if u.pct >= 0.5 and not u.needsLevel and u.link and not ns.char.announced[u.link] then
         ns.char.announced[u.link] = true
-        local amount = u.kind == "dps" and string.format("+%.1f DPS (%.1f%%)", u.gain, u.pct) or string.format("+%.1f%%", u.pct)
+        local amount = u.kind == "dps" and string.format("+%.1f DPS (%.1f%%)", u.gain, u.pct) or u.first and "nothing you wear helps your spec yet" or string.format("+%.1f%%", u.pct)
         ns.print(u.link .. " in your bags is an upgrade: " .. amount .. (u.vs and (" over " .. u.vs) or "") .. E.withText(u) .. ".")
       end
     end
@@ -482,11 +519,18 @@ function E.request(reason, delay)
   end)
 end
 
+-- the option: on or off, at once
+function E.show(on)
+  ns.db.settings.gearSuggestions = on and true or false
+  ns.fire("CE_GEAR")
+  E.request("gear suggestions", 0.1)
+end
+
 ns.on("CE_LOADED", function() E.request("login", 8) end)
 -- CE_SPELLS is Core's "your spells really changed"; the client's own SPELLS_CHANGED fires far more often
 for _, ev in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "CHARACTER_POINTS_CHANGED", "BAG_UPDATE_DELAYED",
   "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CE_SPELLS" }) do
-  ns.on(ev, function() E.request(ev, 4) end)
+  ns.on(ev, function() if ev ~= "BAG_UPDATE_DELAYED" or E.shown() then E.request(ev, 4) end end) -- (your bags only matter to the suggestions)
 end
 
 -- ---------- tooltip estimates ----------
@@ -500,12 +544,18 @@ function E.withText(r) return r.with and (" with " .. r.with) or "" end
 local function leftOut(ctx, item)
   local x = item.extra
   local known = ctx.useSim and item.id and D.WEAPON_BY_ID[item.id]
-  if not x or (known and (known.procPpm or known.ssBonus)) then return "" end
+  if known and (known.procPpm or known.ssBonus) then x = nil end
   local t = {}
-  if x.hit then t[#t + 1] = "chance on hit" end
-  if x.use then t[#t + 1] = "Use effect" end
-  if x.equip then t[#t + 1] = "Equip effect" end
-  return " |cffbbbbbb(without its " .. table.concat(t, " and ") .. ")|r"
+  if ctx.useSim and item.stats then -- (two stats the simulator has no numbers for yet)
+    if (item.stats.haste or 0) > 0 then t[#t + 1] = "Haste" end
+    if (item.stats.exp or 0) > 0 then t[#t + 1] = "Expertise" end
+  end
+  if x and x.hit then t[#t + 1] = "chance on hit" end
+  if x and x.use then t[#t + 1] = "Use effect" end
+  if x and x.equip then t[#t + 1] = "Equip effect" end
+  if #t == 0 then return "" end
+  local last = table.remove(t)
+  return " |cffbbbbbb(without its " .. (#t > 0 and table.concat(t, ", ") .. " and " or "") .. last .. ")|r"
 end
 -- Within so many percent two items are about the same: the figure is an estimate and not as exact as that. The tooltip
 -- says so, and calls neither of them better.
@@ -519,7 +569,7 @@ local function tipText(ctx, item, r)
   if r.kind == "dps" then
     text = string.format("%sJLG: %s%+.1f DPS (%+.1f%%)|r", color, r.rough and "~" or "", r.gain, r.pct)
   else
-    text = string.format("%sJLG: %+.1f%% for %s%s|r", color, r.pct, ctx.specName or "your spec", ctx.planned and " (planned)" or "")
+    text = string.format("%sJLG: %s for %s%s|r", color, E.share(r), ctx.specName or "your spec", ctx.planned and " (planned)" or "")
   end
   if close and math.abs(r.gain) > 0.05 then text = text .. "|cffbbbbbb, about the same|r" end
   if r.with then text = text .. "|cffbbbbbb" .. E.withText(r) .. "|r" end
@@ -527,6 +577,7 @@ local function tipText(ctx, item, r)
   return text .. leftOut(ctx, item)
 end
 function E.tooltipLine(link)
+  if not E.shown() then return nil end
   local ctx = ns.state.ctx
   if not ctx or not ctx.weights or not link then return nil end
   local tips = ctx.tips
@@ -561,8 +612,16 @@ local function fromHere(src, name)
 end
 local function buildWatch(name, key)
   local ctx = ns.state.ctx
-  if not ctx or not ctx.weights then return end
   local w = { dungeon = name, items = {}, guide = {}, quests = {} }
+  -- quests for this dungeon (your faction and class): these don't hang on what an item is worth
+  local dg = D.DUNGEON_BY_NAME and D.DUNGEON_BY_NAME[name]
+  if dg and ns.Nav and ns.Nav.dungeonQuests then w.quests = ns.Nav.dungeonQuests(dg.name, ctx and ctx.id or ns.identity()) end
+  if not E.shown() then
+    ns.state.watch = w
+    ns.fire("CE_WATCH", w)
+    return
+  end
+  if not ctx or not ctx.weights then return end
   -- gear seen dropping here
   local c = ns.db and ns.db.collected
   for id, e in pairs(c and c.loot and c.loot[key] or {}) do
@@ -573,12 +632,12 @@ local function buildWatch(name, key)
       -- no pcall here: a simulated comparison pauses between slices, and a coroutine can't yield across one
       local r = E.compare(ctx, item)
       if r and r.gain > 0.05 then
-        w.items[#w.items + 1] = { name = item.name, link = e.link, pct = r.pct, gain = r.gain, kind = r.kind, vs = r.vs, with = r.with, seen = ns.Collector and ns.Collector.lootSeen(e) or e.n, needsLevel = item.needsLevel }
+        w.items[#w.items + 1] = { name = item.name, link = e.link, pct = r.pct, first = r.first, gain = r.gain, kind = r.kind, vs = r.vs, with = r.with, seen = ns.Collector and ns.Collector.lootSeen(e) or e.n, needsLevel = item.needsLevel }
       end
     end
     E.yield()
   end
-  table.sort(w.items, function(a, b) return a.pct > b.pct end)
+  table.sort(w.items, E.better)
   -- the guide's own picks (Enhancement Shaman data)
   if ctx.id.class == "SHAMAN" and ctx.specName == "Enhancement" then
     for _, gw in ipairs(D.WEAPONS or {}) do
@@ -588,9 +647,6 @@ local function buildWatch(name, key)
       if fromHere(a.src, name) then w.guide[#w.guide + 1] = { id = a.id, name = a.name, level = a.level, src = a.src, slot = a.slot } end
     end
   end
-  -- quests for this dungeon (your faction and class)
-  local dg = D.DUNGEON_BY_NAME and D.DUNGEON_BY_NAME[name]
-  if dg and ns.Nav and ns.Nav.dungeonQuests then w.quests = ns.Nav.dungeonQuests(dg.name, ctx.id) end
   ns.state.watch = w
   ns.fire("CE_WATCH", w)
 end
@@ -602,4 +658,4 @@ function E.watch(delay)
 end
 ns.on("ZONE_CHANGED_NEW_AREA", function() E.watch(2) end)
 ns.on("CE_RECS", function() E.watch(0.5) end)
-ns.on("CE_LOOT", function() E.watch(1) end)
+ns.on("CE_LOOT", function() if E.shown() then E.watch(1) end end)

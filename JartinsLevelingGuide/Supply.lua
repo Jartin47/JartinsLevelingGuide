@@ -43,7 +43,7 @@ end
 -- steps = its steps, zones = where it is taken and done }. Kept while you are the same character with the same settings.
 local quests, questsFor
 local function wanting(id)
-  local who = table.concat({ tostring(id.class), tostring(id.race), tostring(id.raceName), tostring(id.faction), tostring(ns.db and ns.db.settings.storyExtras), #ns.Routes }, "|")
+  local who = table.concat({ tostring(id.class), tostring(id.race), tostring(id.raceName), tostring(id.faction), tostring(ns.db and ns.db.settings.storyExtras), #ns.Routes, tostring(id.hard) }, "|")
   if quests and questsFor == who then return quests end
   quests, questsFor = {}, who
   local by, wants, where = {}, {}, {} -- (only the chapters that have one of these quests are looked through)
@@ -119,13 +119,16 @@ local function soon(e, id, own)
   end
 end
 -- The next quests of the guide: a set of keys, at most NEXT of them. The step in hand first, then what its chapter still has, then what comes after it.
+-- With another step put before it (your trainer, a flight master, a dungeon's quest by your way) they are the same five: N.inHand. Only a quest of
+-- the story's own that is done first, because it lies near you, is one of them.
 function Su.next(cur)
-  local set, n, first = {}, 0, cur and (cur.behind or cur.step)
+  local set, n, first, now = {}, 0, N.inHand(cur), cur and (cur.behind or cur.step)
   local function add(st)
     if n < NEXT and st.q and st.qk and not set[st.qk] and N.questState(st.qk) ~= "done" then set[st.qk], n = true, n + 1 end
     return n >= NEXT
   end
   if not first then return set end
+  if now ~= first and now.q and not (now.arc.route.dungeonRoute or now.arc.mount) and N.stepState(now) ~= "ready" then add(now) end
   add(first)
   for _, st in ipairs(first.arc and first.arc.steps or {}) do -- (a chain you follow isn't always one of the route's)
     if n < NEXT and (first.si == nil or (st.si or 0) > first.si) and N.applies(st, cur.id) and not (ns.char.ui.skipped or {})[st.key] then add(st) end
@@ -176,6 +179,7 @@ Su.shops = shops
 local go      -- { city, list, stop = the shop, shown = the arrow has it }
 local step
 local house, left, mail = false, nil, nil -- are you at the auctioneer's window? when was it closed? has something come by mail since you bought there?
+local purse, post -- your money as that window opened; has mail come since?
 local function over() go, step, mail = nil, nil, nil end
 function Su.going() return go end
 
@@ -195,12 +199,14 @@ end
 function Su.put(res, loc)
   local st, id = res.step, res.id
   if not on() then over(); return end
-  if not st or not id or not (loc and loc.zone) or (IsInInstance and IsInInstance()) or not ns.QuestSupplies then return end
+  -- (in an instance there is no shop, and nothing looks at your bags for one; what you bought still lies in the mailbox when you come out)
+  if IsInInstance and IsInInstance() then go, step = nil, nil; return end
+  if not st or not id or not (loc and loc.zone) or not ns.QuestSupplies then return end
   local p = N.place(st) or {}
   -- (a city you only fly over is none; and with your group on the way into a dungeon nobody waits for your shopping)
   local city = not (UnitOnTaxi and UnitOnTaxi("player")) and auctioneer(loc.zone, id.faction) and loc.zone or nil
   local many = GetNumGroupMembers and tonumber(ns.plain(GetNumGroupMembers())) or 0
-  local list = city and p.zone and not (many > 1 and ns.Runs and ns.Runs.off(res)) and Su.wants(id, Su.next(res), st.arc) or {}
+  local list = city and p.zone and not (many > 1 and ns.Runs and ns.Runs.off(res)) and Su.wants(id, Su.next(res), N.inHand(res).arc) or {}
   if #list == 0 then over(); return end
   go = { city = city, list = list, stop = go and go.city == city and go.stop or nil, shown = go and go.city == city and go.shown }
   -- the shop you are at or on the way to, else the nearest
@@ -257,7 +263,7 @@ function Su.note()
   return table.concat(t, " ")
 end
 
-function Su.fresh() over(); house, left = false, nil end -- (a new session)
+function Su.fresh() over(); house, left, purse, post = false, nil, nil, nil end -- (a new session)
 -- what you buy lands in your bags, or in your bank
 local pending
 local function bags()
@@ -265,17 +271,26 @@ local function bags()
   pending = true
   ns.after(0.3, function()
     pending = nil
-    local all = go and go.shown and step
+    local cur = N.held()
+    if not (go and cur and cur.shopping == go) then return end -- (the answer has no shop now: nothing to say)
+    local all = step
     for _, w in ipairs(all and step.goods or {}) do if (count(w.item) or 0) < w.n then all = false end end
-    if all then ns.fire("CE_NAV") elseif go then ns.fire("CE_PROGRESS") end
+    ns.fire(all and "CE_NAV" or "CE_PROGRESS")
   end)
 end
 ns.on("BAG_UPDATE_DELAYED", bags)
 -- the auctioneer's window, the mail, the mailbox
 local function came() if go and (house or left and GetTime() - left < 10) then mail = true; if not house then ns.fire("CE_NAV") end end end
-ns.on("AUCTION_HOUSE_SHOW", function() house = true; if mail then ns.fire("CE_NAV") end end)
-ns.on("AUCTION_HOUSE_CLOSED", function() if house then house, left = false, GetTime(); if mail then ns.fire("CE_NAV") end end end)
-ns.on("UPDATE_PENDING_MAIL", came)
+-- The game's two events for a purchase tell it for sure. Mail alone can be anybody's: it only counts, for a client that sends neither of them, when
+-- your money has gone down since the window opened.
+local function money() return tonumber(ns.plain(GetMoney and GetMoney())) end
+local function paid()
+  local now = post and purse and money()
+  if now and now < purse and not mail then came() end
+end
+ns.on("AUCTION_HOUSE_SHOW", function() house, purse, post = true, money(), nil; if mail then ns.fire("CE_NAV") end end)
+ns.on("AUCTION_HOUSE_CLOSED", function() if house then paid(); house, left = false, GetTime(); if mail then ns.fire("CE_NAV") end end end)
+ns.on("UPDATE_PENDING_MAIL", function() if house or left and GetTime() - left < 10 then post = true; paid() end end)
 ns.on("COMMODITY_PURCHASE_SUCCEEDED", came)
 ns.on("AUCTION_HOUSE_PURCHASE_COMPLETED", came)
 ns.on("MAIL_CLOSED", function() if mail then mail = nil; ns.fire("CE_NAV") end end)

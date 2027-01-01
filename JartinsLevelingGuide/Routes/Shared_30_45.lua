@@ -22,7 +22,7 @@ function M.gelkis()
       S("accept", "Strange Alliance", "Captain Pentigast", "Desolace", 66.7, 11.0, { id = 1382, lvl = 35, text = "Pick one centaur clan and stay with it, the Gelkis here or the Magram in the east: what pleases the one angers the other (right-click the Side line to skip a chapter). You can hand it in once the clan is Friendly with you: kill Kolkar centaurs, or the other clan's.", faction = "Alliance" }),
       S("accept", "Gelkis Alliance", "Gurda Wildmane", "Desolace", 56.3, 59.6, { id = 1368, lvl = 33, text = "Pick one centaur clan and stay with it, the Gelkis here or the Magram in the east: what pleases the one angers the other (right-click the Side line to skip a chapter). You can hand it in once the clan is Friendly with you: kill Kolkar centaurs, or the other clan's.", faction = "Horde" }),
       S("do", "Strange Alliance", nil, "Desolace", 68.7, 83.0, { id = 1382, lvl = 35, text = "The Magram hold the south-east: every one of them you kill wins the Gelkis over. Go on until the Gelkis are Friendly.", faction = "Alliance" }),
-      S("do", "Gelkis Alliance", nil, "Desolace", 68.4, 71.6, { id = 1368, lvl = 33, text = "The Magram hold the south-east: every one of them you kill wins the Gelkis over. Go on until the Gelkis are Friendly.", faction = "Horde" }),
+      S("do", "Gelkis Alliance", nil, "Desolace", 65.7, 70.6, { id = 1368, lvl = 33, text = "The Magram hold the south-east: every one of them you kill wins the Gelkis over. Go on until the Gelkis are Friendly.", faction = "Horde" }),
       S("turnin", "Strange Alliance", "Uthek the Wise", "Desolace", 36.3, 79.2, { id = 1382, lvl = 35, faction = "Alliance" }),
       S("turnin", "Gelkis Alliance", "Uthek the Wise", "Desolace", 36.3, 79.2, { id = 1368, lvl = 33, faction = "Horde" }),
       S("accept", "Raid on the Kolkar", "Uthek the Wise", "Desolace", 36.3, 79.2, { id = 1384, lvl = 32, faction = "Alliance" }),
@@ -85,8 +85,41 @@ function M.deadCoast()
       S("accept", "Claim Rackmore's Treasure!", nil, "Desolace", 36.1, 30.4, { id = 6161, lvl = 36, text = "Rackmore's Log, on a small barrel on the shore, starts it." }),
       S("do", "Claim Rackmore's Treasure!", nil, "Desolace", 31.7, 33.4, { id = 6161, lvl = 36, text = "Rackmore's Silver Key drops from the Drysnap crabs on the coast (around 31.4, 28.2), the Golden Key from the Slitherblade naga in the north-west (around 28.1, 10.9)." }),
       S("do", "Book of the Ancients", nil, "Desolace", 27.9, 6.0, { id = 6027, lvl = 38, text = "Click the serpent statue on the north-west coast to call Lord Kragaru (level 38), and loot the book. Clear the naga around it first." }),
-      S("turnin", "Claim Rackmore's Treasure!", nil, "Desolace", 30.0, 8.8, { id = 6161, lvl = 36, text = "Hand in at Rackmore's Chest, on the ground." }),
+      S("turnin", "Claim Rackmore's Treasure!", "Rackmore's Chest", "Desolace", 30.0, 8.8, { id = 6161, lvl = 36, text = "The chest lies on the ground." }),
       S("turnin", "Book of the Ancients", "Azore Aldamort", "Desolace", 38.9, 27.2, { id = 6027, lvl = 38 }),
+    },
+  }
+end
+
+function M.marauders()
+  return {
+    title = "The Marauders' Loot", zone = "Desolace", lvl = "40", side = true, near = true,
+    story = "Somebody emptied a camp in the middle of Desolace and left the fire to go out by itself. Bibbly hears about everything that is bought and sold on that road, and one of the marauders has already found a harbour to spend her share in.",
+    steps = {
+      S("accept", "Highway Robbery", "Extinguished Campfire", "Desolace", 47.5, 54.6, { id = 79229, lvl = 40, text = "New in Forever. The cold campfire in the plundered camp starts it." }),
+      S("turnin", "Highway Robbery", "Bibbly F'utzbuckle", "Desolace", 62.3, 38.9, { id = 79229, lvl = 40 }),
+      S("accept", "On the Lam", "Bibbly F'utzbuckle", "Desolace", 62.3, 38.9, { id = 79235, lvl = 40 }),
+      S("turnin", "On the Lam", "Tokal", "Stranglethorn Vale", 27.0, 77.3, { id = 79235, lvl = 40, text = "In Booty Bay." }),
+      S("accept", "Cherry for Your Thoughts?", "Tokal", "Stranglethorn Vale", 27.0, 77.3, { id = 79236, lvl = 40 }),
+      S("do", "Cherry for Your Thoughts?", nil, "Stranglethorn Vale", 27.0, 77.3, { id = 79236, lvl = 40, text = "A Cherry Grog. Nixxrax Fillamug sells it, right beside Tokal." }),
+      S("turnin", "Cherry for Your Thoughts?", "Tokal", "Stranglethorn Vale", 27.0, 77.3, { id = 79236, lvl = 40 }),
+      S("accept", "No Honor Among Thieves", "Tokal", "Stranglethorn Vale", 27.0, 77.3, { id = 79242, lvl = 40 }),
+      S("do", "No Honor Among Thieves", nil, "Arathi Highlands", 93.8, 71.4, { id = 79242, lvl = 40, text = "Find Illari Duskfeather on the coast in the far east of Arathi (around 94, 71)." }),
+      S("turnin", "No Honor Among Thieves", "Illari's Loot Cache", "Arathi Highlands", 94.0, 69.5, { id = 79242, lvl = 40, text = "The cache is a little north of her." }),
+    },
+  }
+end
+
+function M.desertSkies()
+  return {
+    title = "Terror of the Desert Skies", zone = "Badlands", lvl = "40", side = true, near = true,
+    story = "Somebody among the troggs and ogres of the Badlands has tried to draw what circles over them. It is a clumsy picture of something very large, and Hemet Nesingwary would pay to know where it was made.",
+    steps = {
+      S("accept", "Terror of the Desert Skies", nil, "Badlands", 50.3, 66.8, { id = 78823, lvl = 40, drop = "Primitive Drawing", dropId = 211269, from = "Stonevault Bonesnapper;Dustbelcher Ogre;Stonevault Shaman;Dustbelcher Brute", pct = 44.1, opens = true }),
+      S("turnin", "Terror of the Desert Skies", "Hemet Nesingwary", "Stranglethorn Vale", 35.7, 10.8, { id = 78823, lvl = 40 }),
+      S("accept", "Terror of the Desert Skies", "Hemet Nesingwary", "Stranglethorn Vale", 35.7, 10.8, { id = 78830, lvl = 40, after = "Terror of the Desert Skies", afterId = 78823 }),
+      S("do", "Terror of the Desert Skies", nil, "Badlands", 22.5, 67.6, { id = 78830, lvl = 40, text = "A Crimson Trophy Quill from Gharrik, in the west of the Badlands (22.5, 67.6).", after = "Terror of the Desert Skies", afterId = 78823 }),
+      S("turnin", "Terror of the Desert Skies", "Hemet Nesingwary", "Stranglethorn Vale", 35.7, 10.8, { id = 78830, lvl = 40, after = "Terror of the Desert Skies", afterId = 78823 }),
     },
   }
 end

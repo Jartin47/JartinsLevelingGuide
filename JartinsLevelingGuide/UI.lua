@@ -76,6 +76,7 @@ end
 local function savePos(f, key)
   local point, _, rel, x, y = f:GetPoint()
   ns.char.ui[key] = { point, rel, x, y }
+  if key == "trackerPos" and ns.Boxes then ns.Boxes.lay(f) end -- (the boxes look for room anew)
 end
 local function loadPos(f, key, default)
   local p = ns.char and ns.char.ui[key]
@@ -106,6 +107,8 @@ UI.COLORS = { GOLD = GOLD, GREY = GREY, BLUE = BLUE, GREEN = GREEN, WHITE = WHIT
 local DO = { accept = "Pick up ", turnin = "Turn in ", ["do"] = "Work on " }
 function UI.goal(st)
   if not st then return "" end
+  local tool = ns.Tools and ns.Tools.order(st, true) -- ("Loot Hexx's Key from Vile Priestess Hexx")
+  if tool then return tool end
   if st.q and DO[st.a] then return DO[st.a] .. st.q end
   if st.goods then return ns.Supply.goal(st) end
   if st.path then return "Learn the flight path" elseif st.home then return "Set your hearthstone at " .. st.home end
@@ -135,19 +138,26 @@ function UI.stepText(st)
   local drop = ns.Drops and ns.Drops.line(st)
   if drop then line = (line ~= "" and (line .. "\n") or "") .. drop end
   if st.text then line = (line ~= "" and (line .. "\n") or "") .. st.text end
+  local way = UI.wayIn(st, p)
+  if way then line = line .. "\n" .. way end
+  if st.opt then line = line .. GREY .. "  (story extra)|r" end
+  if (st.diff == "orange" or st.diff == "red") and N.isDungeonQuest(st) then line = line .. GREY .. "  (dungeon quest)|r" end
+  if st.unsure and st.a == "turnin" and not p.real then line = line .. GREY .. "  (turn-in NPC unconfirmed; any turn-in counts)|r" end
+  return line
+end
+-- somebody or something under the ground: where the way in is
+function UI.wayIn(st, p)
+  local line
   local door = ns.Travel and ns.Travel.doorTo and ns.Travel.doorTo(p)
   if door then
-    line = line .. "\n" .. (p.npc and (p.npc .. " is") or "It is") .. " in " .. door.name .. ": the way in is " .. (door.by and door.by .. " " or "") .. "at " ..
+    line = (p.npc and (p.npc .. " is") or "It is") .. " in " .. door.name .. ": the way in is " .. (door.by and door.by .. " " or "") .. "at " ..
       string.format("%.1f, %.1f", door.x, door.y):gsub("%.0", "") .. "."
     local how = door.links and ns.Caves.how(p)
     if how then line = line .. " " .. how end
   elseif type(p.under) == "string" then
     local ways = ns.Caves.ways(p)
-    line = line .. "\n" .. (p.npc and (p.npc .. " is") or "It is") .. " in " .. p.under .. (ways and ": " .. ways or "") .. "."
+    line = (p.npc and (p.npc .. " is") or "It is") .. " in " .. p.under .. (ways and ": " .. ways or "") .. "."
   end
-  if st.opt then line = line .. GREY .. "  (story extra)|r" end
-  if (st.diff == "orange" or st.diff == "red") and N.isDungeonQuest(st) then line = line .. GREY .. "  (dungeon quest)|r" end
-  if st.unsure and st.a == "turnin" and not p.real then line = line .. GREY .. "  (turn-in NPC unconfirmed; any turn-in counts)|r" end
   return line
 end
 
@@ -393,8 +403,11 @@ end
 local tracker
 local PARTS = { "arc", "xp", "story", "step", "classLine", "runLine", "sideLine", "storyLine", "rest" }
 local GAP = { arc = 2, xp = 4, story = 6, step = 6, classLine = 2, runLine = 2, sideLine = 2, storyLine = 4, rest = 0 }
-local SECTIONS = { { "story", "Story intro" }, { "next", "Next steps" }, { "arc", "This chapter's steps" },
-  { "dungeons", "Dungeons" }, { "done", "Completed recently" } }
+local SECTIONS = { { "boxes", "Step boxes" }, { "story", "Story when a chapter starts" }, { "open", "Story all the time" }, { "next", "Next steps" },
+  { "xp", "Experience" }, { "zone", "Zone and its levels" }, { "why", "Explanations" }, { "arc", "This chapter's steps" },
+  { "others", "Dungeon, side and story lines" }, { "dungeons", "Dungeons" }, { "done", "Completed recently" } }
+-- what is on until you say otherwise (2.28.0: the window says less, and what to do now stands in boxes of its own)
+UI.SHOWN = { boxes = true, story = true, next = true }
 local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:%d|t "
 local MARK_DONE = TICK:format(11) -- before what is done; a point higher than the letters (UI.applyTextSize)
 local function first(t) return (t:gsub("\n.*", "")) end
@@ -407,7 +420,17 @@ local function sections()
       dungeons = old.dungeons ~= false, done = old.done == true }
     ui.playbookShow, ui.storyHidden, ui.playbookOpen = nil, nil, nil
   end
-  return ui.trackerShow
+  -- (once, for a choice made before 2.28.0: next steps turned off stay off, and what is no longer on by itself goes. The story was in the
+  -- window all the time then: having turned that off says nothing about a story that folds away by itself)
+  local show = ui.trackerShow
+  if not show.slim then
+    show.slim = true
+    for _, s in ipairs(SECTIONS) do
+      local k = s[1]
+      if k ~= "done" and not (k == "next" and show[k] == false) then show[k] = UI.SHOWN[k] or false end
+    end
+  end
+  return show
 end
 function UI.toggleTracker(force)
   local show
@@ -597,6 +620,10 @@ function UI.trackerMenu()
     for _, s in ipairs(SECTIONS) do
       out[#out + 1] = { text = s[2], checked = show[s[1]], func = function() show[s[1]] = not show[s[1]]; UI.refresh() end }
     end
+    for _, s in ipairs({ { "targetPanel", "Active Targets" }, { "itemPanel", "Active Items" } }) do -- (Actions.lua)
+      local on = ns.db.settings[s[1]] ~= false
+      out[#out + 1] = { text = s[2], checked = on, func = function() ns.db.settings[s[1]] = not on; UI.refresh() end }
+    end
     return out
   end })
   add({ text = "Text size", right = tostring(UI.textSize()), sub = function()
@@ -645,11 +672,11 @@ function UI.openTrackerMenu() return UI.menu(UI.trackerMenu()) end
 -- screen could only grow to the left, where there was no grip.) What a drag did is noted in JLGDB.api.resize:
 -- "started", "drag 400x520", "no place" (the client gave no edges) or "no mouse"; a size by number is noted
 -- with where it came from ("menu 420x300").
-local STD_W, STD_H, MIN_W, MIN_H = 320, 300, 220, 120
+local STD_W, STD_H, MIN_W, MIN_H = 320, 180, 220, 120
 local FOOT = 20 -- the band at the window's foot: the two grips sit in it, clear of the text and of the scroll bar
 UI.STD_W, UI.STD_H = STD_W, STD_H
 UI.WIDTHS = { { "Narrow", 240 }, { "Standard", STD_W }, { "Wide", 420 }, { "Wider", 540 } }
-UI.HEIGHTS = { { "Short", 200 }, { "Standard", STD_H }, { "Tall", 440 }, { "Taller", 600 } }
+UI.HEIGHTS = { { "Short", 140 }, { "Standard", STD_H }, { "Tall", 440 }, { "Taller", 600 } }
 local function noteSize(what)
   if ns.db and ns.db.api then ns.db.api.resize = what end
 end
@@ -805,6 +832,19 @@ local function zoneIntro(st, beside)
   return ui.zoneMet[id] ~= true and text or nil
 end
 
+-- A chapter's story stands in the window from its first step until the next one, and for two minutes at least; then it folds away (the owner,
+-- 2026-12-30), and the chapter's name has it when the mouse is over it.
+local READ = 120
+local function storyOpen(st, beside)
+  local ui, key = ns.char.ui, st.arc.key
+  ui.storyMet = ui.storyMet or {}
+  local met = ui.storyMet[key]
+  if met == nil then ui.storyMet[key] = { st.key, time() }; return true end
+  if met == true then return false end
+  if met[1] ~= st.key and not beside and time() - (tonumber(met[2]) or 0) >= READ then ui.storyMet[key] = true; return false end
+  return true
+end
+
 local function buildTracker()
   tracker = CreateFrame("Frame", "JLGTracker", UIParent, BD)
   local T = tracker
@@ -826,23 +866,10 @@ local function buildTracker()
 
   T.title = text(T, "big", false)
   T.title:SetPoint("TOPLEFT", 10, -8); T.title:SetPoint("TOPRIGHT", -10, -8)
-  -- progress bar
-  T.bar = CreateFrame("StatusBar", nil, T)
-  T.bar:SetPoint("TOPLEFT", 10, -26); T.bar:SetPoint("TOPRIGHT", -10, -26)
-  T.bar:SetHeight(10)
-  T.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-  T.bar:SetStatusBarColor(0.3, 0.65, 1)
-  T.bar:SetMinMaxValues(0, 1)
-  T.bar.bg = T.bar:CreateTexture(nil, "BACKGROUND")
-  T.bar.bg:SetAllPoints()
-  if T.bar.bg.SetColorTexture then T.bar.bg:SetColorTexture(0, 0, 0, 0.5) end
-  T.barText = T.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  T.barText.jlgFont, T.barText.jlgBase = "GameFontHighlightSmall", 10
-  T.barText:SetPoint("CENTER")
-  T.fonts = { T.title, T.barText } -- every string of the window: they take the text size chosen
+  T.fonts = { T.title } -- every string of the window: they take the text size chosen
 
   local sf = CreateFrame("ScrollFrame", "JLGTrackerScroll", T, "UIPanelScrollFrameTemplate")
-  sf:SetPoint("TOPLEFT", 10, -42); sf:SetPoint("BOTTOMRIGHT", -28, FOOT)
+  sf:SetPoint("TOPLEFT", 10, -26); sf:SetPoint("BOTTOMRIGHT", -28, FOOT)
   sf:EnableMouse(false) -- clicks and drags go to the window; the wheel still scrolls
   -- (and where the wheel reaches the window instead of the scroll frame, the window scrolls it)
   if T.EnableMouseWheel then T:EnableMouseWheel(true) end
@@ -878,9 +905,8 @@ local function buildTracker()
       if btn == "RightButton" then UI.openTrackerMenu(); return end
       local st = T[field]
       if not st or line == T.arc then return end
-      if field == "dungeonSide" and st.a == "do" then return end -- a run isn't done by a click
-      -- a quest's step ticks itself; a note or a travel step takes your word for it. The gold lines always did.
-      if field ~= "cur" or st.a == "note" or st.a == "go" then N.markDone(st) end
+      -- a quest's step ticks itself; a note or a travel step takes your word for it, on the gold lines too (the owner, 2026-12-31)
+      if st.a == "note" or st.a == "go" then N.markDone(st) end
     end)
     b:SetScript("OnEnter", function(self)
       local st = T[field]
@@ -890,7 +916,9 @@ local function buildTracker()
       if line == T.arc then -- the chapter's head: its zone, and its own summary where the window doesn't show that
         local about = zoneStory(zoneOf(st))
         if about then GameTooltip:AddLine(zoneOf(st), 1, 1, 1); GameTooltip:AddLine(about, 0.75, 0.82, 0.9, true) end
-        if not sections().story and st.arc.story then GameTooltip:AddLine(st.arc.story, 0.75, 0.82, 0.9, true) end
+        if (T.folded or not sections().story) and st.arc.story then GameTooltip:AddLine(st.arc.story, 0.75, 0.82, 0.9, true) end
+        if T.progress then GameTooltip:AddLine(T.progress, 0.6, 0.6, 0.6) end
+        for _, n in ipairs(T.hushed or {}) do GameTooltip:AddLine(n, 0.8, 0.8, 0.8, true) end
         GameTooltip:AddLine(tip, 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
         return
@@ -900,7 +928,7 @@ local function buildTracker()
       if field ~= "cur" and st.arc.story then GameTooltip:AddLine(st.arc.story, 0.75, 0.82, 0.9, true) end
       if field == "dungeonSide" and st.xp then GameTooltip:AddLine(commas(st.xp) .. " experience", 0.5, 0.8, 1) end
       if field == "dungeonSide" and st.a == "do" then GameTooltip:AddLine(tip, 0.6, 0.6, 0.6, true)
-      elseif field ~= "cur" or st.a == "note" or st.a == "go" then GameTooltip:AddLine("Click: done.  " .. tip, 0.6, 0.6, 0.6, true)
+      elseif st.a == "note" or st.a == "go" then GameTooltip:AddLine("Click: done.  " .. tip, 0.6, 0.6, 0.6, true)
       else GameTooltip:AddLine(tip, 0.6, 0.6, 0.6, true) end
       GameTooltip:Show()
     end)
@@ -959,14 +987,9 @@ function UI.layoutTracker()
   if not T then return end
   local size = UI.textSize()
   if T.headFor ~= size then
-    -- the title, the bar under it and where the text begins, by the height of the letters: 26, 10 and 42 at the
-    -- game's own size
-    local barTop = 8 + (size + 2) + 6
-    T.bar:ClearAllPoints()
-    T.bar:SetPoint("TOPLEFT", 10, -barTop); T.bar:SetPoint("TOPRIGHT", -10, -barTop)
-    T.bar:SetHeight(size)
+    -- the title, and under it where the text begins, by the height of the letters: 26 at the game's own size
     T.sf:ClearAllPoints()
-    T.sf:SetPoint("TOPLEFT", 10, -(barTop + size + 6)); T.sf:SetPoint("BOTTOMRIGHT", -28, FOOT)
+    T.sf:SetPoint("TOPLEFT", 10, -(8 + (size + 2) + 6)); T.sf:SetPoint("BOTTOMRIGHT", -28, FOOT)
     T.headFor = size
   end
   local w = math.max(150, (tonumber(T:GetWidth()) or STD_W) - 44)
@@ -975,7 +998,7 @@ function UI.layoutTracker()
   for _, name in ipairs(PARTS) do
     local fs = T[name]
     local t = fs:GetText()
-    if t and t ~= "" then
+    if t and t ~= "" and not (name == "step" and T.boxed) then -- (what to do now has its own boxes: StepBoxes.lua)
       fs:SetWidth(w)
       fs:ClearAllPoints()
       fs:SetPoint("TOPLEFT", T.child, "TOPLEFT", 0, -y)
@@ -986,20 +1009,26 @@ function UI.layoutTracker()
     end
   end
   T.child:SetHeight(y + 8)
+  if T.boxed and ns.Boxes then ns.Boxes.lay(T) end
 end
 
--- in a dungeon: the gear to watch for (Engine.lua builds the list in the background)
+-- in a dungeon: the gear to watch for (Engine.lua builds the list in the background); while the suggestions are hidden only its quests
 function UI.watchLines(out)
   local name = ns.Collector and ns.Collector.dungeonName()
   local w = ns.state.watch
   if not name or not w or w.dungeon ~= name then return end
+  local quests = #w.quests > 0 and GREY .. "Quest rewards: " .. table.concat(w.quests, ", ") .. "|r" or nil
+  if not E.shown() then
+    if quests then out[#out + 1] = ""; out[#out + 1] = quests end
+    return
+  end
   out[#out + 1] = ""
   out[#out + 1] = GOLD .. "Watch for in " .. name .. "|r" .. (ns.state.ctx and ns.state.ctx.planned and (GREY .. "  (for your planned " .. (ns.state.ctx.specName or "spec") .. ")|r") or "")
   local n = 0
   for _, it in ipairs(w.items) do
     n = n + 1
     if n > 8 then break end
-    local amount = it.kind == "dps" and string.format("+%.1f DPS", it.gain) or string.format("+%.1f%%", it.pct)
+    local amount = it.kind == "dps" and string.format("+%.1f DPS", it.gain) or ns.Engine.share(it)
     out[#out + 1] = string.format("%s %s%s|r%s", it.link or it.name, GREEN, amount,
       GREY .. (it.vs and (" over " .. it.vs) or "") .. E.withText(it) .. (it.needsLevel and (", level " .. it.needsLevel) or "") .. "|r")
   end
@@ -1009,7 +1038,7 @@ function UI.watchLines(out)
   if #w.items == 0 and #w.guide == 0 then
     out[#out + 1] = GREY .. "No known upgrades here yet. The guide learns what drops as you and your group loot.|r"
   end
-  if #w.quests > 0 then out[#out + 1] = GREY .. "Quest rewards: " .. table.concat(w.quests, ", ") .. "|r" end
+  out[#out + 1] = quests
 end
 
 -- the step in hand, with the objectives of its quest as your log has them (Assist.lua), and the quests that are done along with it
@@ -1020,6 +1049,9 @@ local function stepWithObjectives(st, along)
   if objs then
     -- parts in several places: which one the arrow leads to, and in several zones where each is
     local _, now, zones, one = ns.Assist.part(st)
+    local tool, got = nil, nil
+    if ns.Tools then tool, got = ns.Tools.order(st) end
+    if tool then t = t .. "\n" .. GOLD .. "  > |r" .. WHITE .. tool .. (got and ("  " .. got) or "") .. "|r"; now, zones, one = nil, nil, nil end
     for i, o in ipairs(objs) do
       local z = zones and zones[i]
       t = t .. ((z or one) and i == now and ("\n" .. GOLD .. "  > |r") or "\n    ") .. (o.done and (GREY .. MARK_DONE) or WHITE) .. o.text .. "|r"
@@ -1038,6 +1070,12 @@ local function stepWithObjectives(st, along)
   return t
 end
 
+-- a step to come, in one short line: its zone only where that is another one
+function UI.brief(st, zone)
+  local p = N.place(st)
+  return UI.goal(st) .. (st.q and st.a ~= "do" and p.npc and (GREY .. (st.a == "accept" and " from " or " to ") .. "|r" .. p.npc) or "") .. (p.zone and p.zone ~= zone and (GREY .. ", " .. p.zone .. "|r") or "")
+end
+
 function UI.refreshTracker()
   local T = tracker
   if not T then return end
@@ -1046,7 +1084,10 @@ function UI.refreshTracker()
   local show = sections()
   local cur = N.latest()
   T.xpCur = UI.xpLine()
-  T.xp:SetText(T.xpCur)
+  T.xp:SetText(show.xp and T.xpCur or "")
+  T.boxed = show.boxes and cur and cur.step and ns.Boxes and true or false
+  local boxed = {}
+  if ns.Boxes then for _, s2 in ipairs(ns.Boxes.refresh(T, cur, T.boxed)) do boxed[s2] = true end end
   local rest = {}
   local function gold(line, hit, field, label, st, words, arc, to)
     T[field] = st
@@ -1071,7 +1112,7 @@ function UI.refreshTracker()
   end
   if not cur then
     T.title:SetText(BLUE .. "Story guide|r")
-    T.bar:SetValue(0); T.barText:SetText("")
+    T.progress = nil
     T.arc:SetText("")
     T.story:SetText("No story route for your faction and level yet. More zones are being added.")
     T.step:SetText(""); T.cur = nil; T.stepHit:Hide(); T.headHit:Hide()
@@ -1087,18 +1128,21 @@ function UI.refreshTracker()
   local done, total = cur.done, cur.total
   if cur.focus then done, total = cur.focusDone, cur.focusTotal end
   T.title:SetText(BLUE .. (cur.focus and cur.focus.title or cur.route.title) .. "|r")
-  local frac = total > 0 and done / total or 0
-  T.bar:SetValue(frac)
-  T.barText:SetText(string.format("%d / %d steps  (%d%%)", done, total, math.floor(frac * 100 + 0.5)))
+  -- (the progress bar went with 2.28.0, the owner's wish of 2026-12-30: the tooltip of the chapter's name has the count)
+  T.progress = string.format("%d / %d steps  (%d%%)", done, total, math.floor((total > 0 and done / total or 0) * 100 + 0.5))
   local st = cur.step
   T.cur = st
   gold(T.classLine, T.classHit, "classSide", "Class", cur.classSide)
-  gold(T.runLine, T.runHit, "dungeonSide", "Dungeon", cur.dungeonSide, ns.Runs and ns.Runs.line(cur), cur.dungeonFor, cur.dungeonLeads)
-  gold(T.sideLine, T.sideHit, "side", "Side", cur.side, cur.side and cur.side == cur.sideNear and cur.side.a == "accept"
+  -- what could be done beside it has a line only if you want it (Show); the tooltip of the chapter's name has it. A dungeon
+  -- to go into now is said, and so is a quest right beside your work (The Cook in the Cage: the owner, 2026-12-28).
+  local all, go = sections().others, ns.Runs and ns.Runs.line(cur)
+  gold(T.runLine, T.runHit, "dungeonSide", "Dungeon", (all or go) and cur.dungeonSide or nil, go, cur.dungeonFor, cur.dungeonLeads)
+  gold(T.sideLine, T.sideHit, "side", "Side", (all or cur.side == cur.sideNear) and cur.side or nil, cur.side and cur.side == cur.sideNear and cur.side.a == "accept"
     and first(UI.stepText(cur.side)) .. ", right beside your work" or nil)
-  T.storyLine:SetText(cur.story and (GOLD .. "Story (" .. cur.story.arc.title .. "):|r " .. first(UI.stepText(cur.story))) or "")
-  -- what you chose in the menu, said plainly
-  local notes = {}
+  T.storyLine:SetText(all and cur.story and (GOLD .. "Story (" .. cur.story.arc.title .. "):|r " .. first(UI.stepText(cur.story))) or "")
+  -- what you chose in the menu, said plainly. (An explanation is for the tooltip of the chapter's name, unless you want them all: Show.)
+  local notes, hush = {}, {}
+  local function explain(t) if t then notes[#notes + 1] = t; hush[t] = true end end
   local off = ns.Runs and ns.Runs.offText(cur, true) -- (on the way to a dungeon)
   if off then notes[1] = "|r" .. GOLD .. off end
   local front = ns.Runs and ns.Runs.frontText(cur) -- (or done in front of its door)
@@ -1108,41 +1152,41 @@ function UI.refreshTracker()
   if N.down() then
     table.insert(notes, 1, "|r" .. GOLD .. (ns.Travel.soul() and "The arrow leads back to your corpse. " or "") .. "This stays your target until you are alive again.")
   end
-  if cur.zone and not cur.focus then notes[#notes + 1] = "Your choice of zone. Right-click, Zone, to change it." end
-  if cur.zoneIdle and not cur.focus then notes[#notes + 1] = cur.zoneIdle .. " has nothing open for you right now, so the story goes on. Right-click, Zone, to choose again." end
+  if cur.zone and not cur.focus then explain("Your choice of zone. Right-click, Zone, to change it.") end
+  if cur.zoneIdle and not cur.focus then explain(cur.zoneIdle .. " has nothing open for you right now, so the story goes on. Right-click, Zone, to choose again.") end
   if cur.shopping then notes[#notes + 1] = ns.Supply.note()
   elseif cur.flight then notes[#notes + 1] = ns.Flights.note()
   elseif cur.homing then -- (what it saves is said below: tipText)
   elseif cur.leavingBeside then
-    notes[#notes + 1] = "It is finished, and who takes it is right beside you. After that: " .. first(UI.stepText(cur.leaving)) .. "."
+    explain("It is finished, and who takes it is right beside you. After that: " .. first(UI.stepText(cur.leaving)) .. ".")
   elseif cur.leavingOffer then
-    notes[#notes + 1] = (cur.leavingOffer == "beside" and "It is offered right beside you" or "It is offered on your way") .. ", and the guide needs it here: taken along now, it saves a trip. After that: "
-      .. first(UI.stepText(cur.leaving)) .. " (right-click to go there now)."
+    explain((cur.leavingOffer == "beside" and "It is offered right beside you" or "It is offered on your way") .. ", and the guide needs it here: taken along now, it saves a trip. After that: "
+      .. first(UI.stepText(cur.leaving)) .. " (right-click to go there now).")
   elseif cur.leavingWork then
-    notes[#notes + 1] = (st.a == "turnin" and "It is finished, and handed in " or "It is in your quest log and done ")
+    explain((st.a == "turnin" and "It is finished, and handed in " or "It is in your quest log and done ")
       .. (cur.leavingWork == "near" and "close by: that before the way leads on" or "on your way") .. ". After that: "
-      .. first(UI.stepText(cur.leaving)) .. " (right-click to go there now)."
+      .. first(UI.stepText(cur.leaving)) .. " (right-click to go there now).")
   elseif cur.leaving then
     local here = N.place(st).zone
-    notes[#notes + 1] = (cur.leavingFar and "It is finished and handed in close by: that before you travel on"
+    explain((cur.leavingFar and "It is finished and handed in close by: that before you travel on"
       or (cur.leavingOn == "more" and "There is more to do here" or cur.leavingOn and "What you handed in goes on right here" or "It is finished and handed in here") .. ": that before you leave" .. (here and " " .. here or "")) .. ". After that: " .. first(UI.stepText(cur.leaving))
-      .. (cur.leavingOn and " (right-click to go there now)." or ".")
+      .. (cur.leavingOn and " (right-click to go there now)." or "."))
   elseif cur.training then
-    notes[#notes + 1] = "To your trainer first. Right-click, Skip this step, to go on without it."
+    explain("To your trainer first. Right-click, Skip this step, to go on without it.")
   elseif cur.beside then
-    notes[#notes + 1] = cur.dungeonWhy == "in" and "You are in the dungeon: its quests come first while you are."
-      or cur.dungeonWhy == "front" and "The story goes on after it." or "A dungeon quest right beside your way. The story goes on after it."
+    explain(cur.dungeonWhy == "in" and "You are in the dungeon: its quests come first while you are."
+      or cur.dungeonWhy == "front" and "The story goes on after it." or "A dungeon quest right beside your way. The story goes on after it.")
   end
   if st and (st.path or st.home) then
-    notes[#notes + 1] = (st.path and "The guide goes on once you have the flight path." or "The guide goes on once this inn is your home.") .. " Right-click, Skip this step, to go on without it."
+    explain((st.path and "The guide goes on once you have the flight path." or "The guide goes on once this inn is your home.") .. " Right-click, Skip this step, to go on without it.")
   end
-  if cur.focusLeads and not (cur.leaving or cur.flight or cur.shopping or cur.homing) then notes[#notes + 1] = "It leads to " .. cur.focusLeads .. ", a quest of " .. cur.focus.title .. "." end
+  if cur.focusLeads and not (cur.leaving or cur.flight or cur.shopping or cur.homing) then explain("It leads to " .. cur.focusLeads .. ", a quest of " .. cur.focus.title .. ".") end
   if cur.focusFirst and not (cur.leaving or cur.flight or cur.shopping or cur.homing) then
-    notes[#notes + 1] = st and st.a == "accept" and st.q == cur.focusFirst and (cur.focus.title .. " goes on with " .. cur.focusFirst .. ", which is taken here.")
-      or (cur.focus.title .. " opens after " .. cur.focusFirst .. ", so this comes first.")
+    explain(st and st.a == "accept" and st.q == cur.focusFirst and (cur.focus.title .. " goes on with " .. cur.focusFirst .. ", which is taken here.")
+      or (cur.focus.title .. " opens after " .. cur.focusFirst .. ", so this comes first."))
   end
-  if cur.focusFor then notes[#notes + 1] = "On the way to the " .. cur.focusFor .. "." end
-  if cur.focus then notes[#notes + 1] = "You follow " .. (st and st.arc ~= cur.focus and cur.focus.title or "this chain") .. ". Right-click, Stop following, to go back to the story." end
+  if cur.focusFor then explain("On the way to the " .. cur.focusFor .. ".") end
+  if cur.focus then explain("You follow " .. (st and st.arc ~= cur.focus and cur.focus.title or "this chain") .. ". Right-click, Stop following, to go back to the story.") end
   if ns.Keys then
     -- a key's quest that is done in a dungeon; what the door of the one you are led to wants; a key you lack where you are
     local cave = st and cur.focus and st.cave
@@ -1162,14 +1206,15 @@ function UI.refreshTracker()
   if cur.focusWaiting and cur.focusFull then
     notes[#notes + 1] = ns.Runs.name(cur.focusWaiting) .. " goes on when your quest log has room for its quests."
   elseif cur.focusWaiting and cur.focusFrom then
-    notes[#notes + 1] = cur.focusWaiting.title .. " waits for level " .. cur.focusFrom.least .. ", when the game offers " .. cur.focusFrom.q .. ": the story goes on meanwhile."
+    explain(cur.focusWaiting.title .. " waits for level " .. cur.focusFrom.least .. ", when the game offers " .. cur.focusFrom.q .. ": the story goes on meanwhile.")
   elseif cur.focusWaiting then
-    notes[#notes + 1] = cur.focusWaiting.title .. (cur.focusAfter and (" waits until " .. cur.focusAfter .. " is done" ..
+    explain(cur.focusWaiting.title .. (cur.focusAfter and (" waits until " .. cur.focusAfter .. " is done" ..
       (type(cur.focusDungeon) == "string" and (", a quest of " .. cur.focusDungeon) or "") ..
-      (cur.focusWants and cur.focusWants.text and (" (" .. cur.focusWants.text:gsub("%.$", "") .. ")") or "")) or " has no step open") .. ": the story goes on meanwhile."
+      (cur.focusWants and cur.focusWants.text and (" (" .. cur.focusWants.text:gsub("%.$", "") .. ")") or "")) or " has no step open") .. ": the story goes on meanwhile.")
   end
   if cur.fullFor then
-    notes[#notes + 1] = "Your quest log is full or nearly so: hand in what is finished first. After that: " .. first(UI.stepText(cur.fullFor)) .. "."
+    notes[#notes + 1] = (cur.fullSkipped and "Your quest log is full, and only this hand-in, which you skipped, makes room. Skip it again and it stays out. After that: "
+      or "Your quest log is full or nearly so: hand in what is finished first. After that: ") .. first(UI.stepText(cur.fullFor)) .. "."
   elseif ((st and st.a == "accept") or (cur.side and cur.side.a == "accept" and (cur.focus or not cur.noRoom))) and N.logRoom() <= 0 then
     notes[#notes + 1] = "Your quest log is full: hand a quest in, or drop one you won't do, to make room for " .. (st and st.a == "accept" and "this one." or "the next one.")
       .. (cur.spareSkipped and (" You skipped a step of " .. cur.spare.title .. ", for one.")
@@ -1182,13 +1227,13 @@ function UI.refreshTracker()
     for _, s2 in ipairs(cur.noRoom) do names[#names + 1] = s2.q end
     notes[#notes + 1] = "Your quest log is full: " .. table.concat(names, " and ") .. " can wait until " .. cur.noRoom[1].with .. " is handed in."
   end
-  if cur.borrowedFrom and not cur.focus then notes[#notes + 1] = "Filling a level gap from " .. cur.route.title end
-  if cur.other and not cur.focus then notes[#notes + 1] = "You stay with this storyline. The guide would go on with " .. cur.other.arc.title .. " (right-click to go there)."
-  elseif cur.finishing and not cur.focus then notes[#notes + 1] = "Finishing what is left here before the story leads on." end
+  if cur.borrowedFrom and not cur.focus then explain("Filling a level gap from " .. cur.route.title) end
+  if cur.other and not cur.focus then explain("You stay with this storyline. The guide would go on with " .. cur.other.arc.title .. " (right-click to go there).")
+  elseif cur.finishing and not cur.focus then explain("Finishing what is left here before the story leads on.") end
   if cur.sideFill and not cur.zone and not cur.focus then
-    notes[#notes + 1] = cur.nextHold and ("The story goes on at level " .. cur.nextHold .. (cur.holdBy and ", when you are high enough for " .. cur.holdBy or "")
+    explain(cur.nextHold and ("The story goes on at level " .. cur.nextHold .. (cur.holdBy and ", when you are high enough for " .. cur.holdBy or "")
       .. ". This side chapter fills the gap.")
-      or "The story's own chapters are done here. This side chapter is what is left."
+      or "The story's own chapters are done here. This side chapter is what is left.")
   end
   -- a long walk where the guide knows no flight path of yours: the game tells them only at a flight master
   if st and ns.Roads and ns.Travel then
@@ -1220,11 +1265,14 @@ function UI.refreshTracker()
     local arc = st.arc
     head[1] = string.format("%s%s|r %s%s|r", BLUE, arc.title, GREY, (not cur.focus or cur.focus == arc) and not cur.beside and not cur.training and not cur.leaving and not cur.flight and not cur.shopping and not cur.homing and (done .. "/" .. total) or "")
     local zl = N.zoneLabel(zoneOf(st), cur.id and cur.id.faction, arc.route or cur.route)
-    if zl then head[#head + 1] = GREY .. zl .. "|r" end
+    if zl and show.zone then head[#head + 1] = GREY .. zl .. "|r" end
     local intro = show.story and not cur.training and not cur.flight and not cur.shopping and not cur.homing and zoneIntro(st, cur.beside or cur.leaving and not cur.leavingOffer)
-    T.story:SetText(show.story and (intro and intro .. "\n\n" or "") .. (arc.story or "") or "")
+    local open = show.open or show.story and storyOpen(st, cur.beside or cur.training or cur.leaving or cur.flight or cur.shopping or cur.homing)
+    T.folded = not open
+    T.story:SetText(open and (show.story and intro and intro .. "\n\n" or "") .. (arc.story or "") or "")
     T.step:SetText(stepWithObjectives(st, cur.together))
-    T.stepHit:Show(); T.headHit:Show()
+    if T.boxed then T.stepHit:Hide() else T.stepHit:Show() end
+    T.headHit:Show()
   else
     head[1] = BLUE .. cur.route.title .. "|r"
     if cur.holdLevel then
@@ -1240,14 +1288,26 @@ function UI.refreshTracker()
     end
     T.stepHit:Hide(); T.headHit:Hide()
   end
-  for _, n in ipairs(notes) do head[#head + 1] = GREY .. n .. "|r" end
+  T.hushed = {}
+  for _, n in ipairs(notes) do
+    if show.why or not hush[n] then head[#head + 1] = GREY .. n .. "|r" else T.hushed[#T.hushed + 1] = n end
+  end
+  if cur and not sections().others then -- (the lines the window leaves out)
+    for _, o in ipairs({ { "Dungeon", not T.dungeonSide and cur.dungeonSide }, { "Side", not T.side and cur.side }, { "Story", cur.story } }) do
+      if o[2] then T.hushed[#T.hushed + 1] = o[1] .. " (" .. o[2].arc.title .. "): " .. first(UI.stepText(o[2])) end
+    end
+  end
   T.arc:SetText(table.concat(head, "\n"))
 
   UI.watchLines(rest)
   if st and show.next and #cur.upcoming > 0 then
     rest[#rest + 1] = ""
     rest[#rest + 1] = GOLD .. "Next|r"
-    for _, s2 in ipairs(cur.upcoming) do rest[#rest + 1] = GREY .. "-|r " .. first(UI.stepText(s2)) end
+    local n = 0
+    for _, s2 in ipairs(cur.upcoming) do
+      if not boxed[s2] and n < 3 then n = n + 1; rest[#rest + 1] = GREY .. "-|r " .. UI.brief(s2, N.place(st).zone) end
+    end
+    if n == 0 then rest[#rest], rest[#rest - 1] = nil, nil end
   end
   -- the whole chapter you are in, with state marks
   if st and show.arc then
@@ -1316,7 +1376,7 @@ local function buildPanel()
 
   local title = text(panel, "big")
   title:SetPoint("TOPLEFT", 14, -10)
-  title:SetText(BLUE .. "Jartin's Leveling Guide|r  story quests & gear advice")
+  panel.title = title
   local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
 
@@ -1437,7 +1497,7 @@ local function routeText()
           if #lines > 0 then
             if not header then
               header = true
-              out[#out + 1] = BLUE .. r.title .. "|r  " .. GREY .. "(beside the story: the tracker's gold Class line shows the next step. Click it for Done; the tracker's menu follows or skips a chain.)|r"
+              out[#out + 1] = BLUE .. r.title .. "|r  " .. GREY .. "(beside the story: the tracker's gold Class line shows the next step. The tracker's menu follows or skips a chain.)|r"
             end
             out[#out + 1] = GOLD .. arc.title .. "|r" .. GREY .. "  level " .. (arc.lvl or "?") .. (left == 0 and "  (done)" or "") .. "|r"
             if left > 0 then
@@ -1459,7 +1519,8 @@ local function characterText()
   local id = ns.identity()
   local out = {}
   out[#out + 1] = string.format("%s%s %s|r, level %d / %s", GOLD, id.raceName or "", id.className or "", id.level, ns.state.specName or "spec unknown")
-  if not r then
+  local gear = E.shown()
+  if not r or gear and not r.upgrades then -- (the suggestions were only just turned on)
     out[#out + 1] = GREY .. (E.busy() and "Working it out in the background..." or "Waiting for the first evaluation (out of combat).") .. "|r"
     return table.concat(out, "\n")
   end
@@ -1477,12 +1538,19 @@ local function characterText()
     end
     out[#out + 1] = ""
   end
+  local checked = GREY .. "Updated " .. date("%H:%M", r.updated) .. ". Re-checks itself when your gear, %slevel or talents change.|r"
+  if not gear then
+    out[#out + 1] = GREY .. "The gear suggestions are off for now (Options, Gear advice): the values behind them are still being measured.|r"
+    out[#out + 1] = ""
+    out[#out + 1] = checked:format("")
+    return table.concat(out, "\n")
+  end
   -- upgrades
   out[#out + 1] = GOLD .. "Upgrades in your bags|r"
   if #r.upgrades == 0 then out[#out + 1] = GREY .. "Nothing in your bags beats what you're wearing.|r" end
   for i, u in ipairs(r.upgrades) do
     if i > 8 then break end
-    local amt = u.kind == "dps" and string.format("%+.1f DPS (%+.1f%%)", u.gain, u.pct) or string.format("%+.1f%%", u.pct)
+    local amt = u.kind == "dps" and string.format("%+.1f DPS (%+.1f%%)", u.gain, u.pct) or ns.Engine.share(u)
     out[#out + 1] = string.format("- %s  %s%s|r%s%s", u.link or u.name, GREEN, amt, GREY .. (u.vs and (" over " .. u.vs) or "") .. E.withText(u) .. "|r",
       u.needsLevel and (" " .. GOLD .. "at level " .. u.needsLevel .. "|r") or "")
   end
@@ -1510,12 +1578,13 @@ local function characterText()
   end
   out[#out + 1] = table.concat(row, " / ")
   out[#out + 1] = ""
-  out[#out + 1] = GREY .. "Updated " .. date("%H:%M", r.updated) .. ". Re-checks itself when your gear, bags, level or talents change.|r"
+  out[#out + 1] = checked:format("bags, ")
   return table.concat(out, "\n")
 end
 
 function UI.refreshPanel()
   if not panel or not panel:IsShown() then return end
+  panel.title:SetText(BLUE .. "Jartin's Leveling Guide|r  story quests" .. (E.shown() and " & gear advice" or ""))
   local tab = ns.char.ui.tab or "Route"
   local view = panel.views[tab]
   if tab == "Route" then view.fs:SetText(routeText())
@@ -1542,6 +1611,7 @@ function UI.refresh()
   UI.refreshPanel()
   if ns.Arrow then ns.Arrow.refresh() end
   if ns.Assist then ns.Assist.refresh() end
+  if ns.Actions then ns.Actions.refresh() end
   if ns.Ask then ns.Ask.look() end
 end
 
@@ -1599,17 +1669,19 @@ ns.on("CE_PROGRESS", function()
   UI.refreshTracker()
   if ns.Arrow then ns.Arrow.refresh() end
   if ns.Assist then ns.Assist.refresh() end
+  if ns.Actions then ns.Actions.refresh() end
 end)
 -- experience: the XP line alone, nothing worked out again
 ns.on("CE_XP", function()
   if tracker and tracker.IsShown and tracker:IsShown() and not ns.char.ui.trackerHidden then
     local line = UI.xpLine()
-    if tracker.xpCur ~= line then tracker.xpCur = line; tracker.xp:SetText(line); UI.layoutTracker() end
+    if tracker.xpCur ~= line then tracker.xpCur = line; tracker.xp:SetText(sections().xp and line or ""); UI.layoutTracker() end
   end
 end)
 ns.on("CE_RECS", function() UI.refreshPanel() end)
+ns.on("CE_GEAR", function() UI.refreshPanel(); UI.refreshTracker() end) -- the gear suggestions were turned on or off
 ns.on("CE_WATCH", function() UI.refreshTracker() end) -- the dungeon's watch list is ready
-ns.on("CE_WAY", function() UI.refreshTracker(); if ns.Assist then ns.Assist.refresh() end end) -- a quicker way, or an inn (Hearth.lua)
+ns.on("CE_WAY", function() UI.refreshTracker(); if ns.Assist then ns.Assist.refresh() end; if ns.Actions then ns.Actions.refresh() end end) -- a quicker way, or an inn (Hearth.lua)
 
 SLASH_JARTINSGUIDE1 = "/jlg"
 SlashCmdList.JARTINSGUIDE = function(msg)

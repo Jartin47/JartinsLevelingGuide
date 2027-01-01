@@ -1,6 +1,7 @@
 -- Talents.lua: the talent planner. Plan your build point by point, in the order you'll take it.
 -- The tree with most planned points is your future spec, and gear advice (bags, tooltips, quest rewards)
--- follows it, so the guide keeps gear you'll want later instead of what suits your current points.
+-- follows it, so the guide keeps gear you'll want later instead of what suits your current points. (While the gear
+-- suggestions are hidden the talent advice and the question about your trainer still do.)
 -- The planned order also drives "next talent" advice as you level. Talent trees come from the game itself,
 -- so every class works with nothing written by hand.
 local _, ns = ...
@@ -295,7 +296,6 @@ local function build()
   win.useCb:SetPoint("BOTTOMLEFT", 12, 40)
   win.useText = UI.text(win)
   win.useText:SetPoint("LEFT", win.useCb, "RIGHT", 2, 0)
-  win.useText:SetText("Use this plan for gear advice (tooltips, bag upgrades, quest rewards)")
   win.useCb:SetScript("OnClick", function(self) plan().useForGear = self:GetChecked() and true or false; T.changed() end)
   local bx = 12
   local function btn(label, w, fn)
@@ -376,6 +376,8 @@ function T.refresh()
     end
   end
   win.useCb:SetChecked(p.useForGear and true or false)
+  win.useText:SetText(ns.Engine.shown() and "Use this plan for gear advice (tooltips, bag upgrades, quest rewards)"
+    or "Go by this plan's spec (and for gear advice, once that is on again)")
   if #T.guideBuilds() > 0 then win.guideBtn:Show() else win.guideBtn:Hide() end
 end
 function T.toggle(force)
@@ -384,6 +386,7 @@ function T.toggle(force)
   if show == nil then show = not win:IsShown() end
   if show then win:Show(); T.refresh() else win:Hide() end
 end
+ns.on("CE_GEAR", function() T.refresh() end) -- (the gear suggestions were turned on or off: the line under the trees)
 -- the plan changed: redraw and re-check gear against the future spec
 function T.changed()
   T.refresh()

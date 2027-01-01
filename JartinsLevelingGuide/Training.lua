@@ -251,6 +251,12 @@ local function byTheWay(p, list, st)
   end)
 end
 function Tr.tip() return passing and passing.trainer end
+-- your trainers in the zone you are in
+function Tr.here()
+  local m, loc, out = class(), ns.readLocation(), {}
+  for _, e in ipairs(m and loc and m.trainers or {}) do if e.zone == loc.zone or e.zone == loc.realZone then out[#out + 1] = e end end
+  return out
+end
 function Tr.tipText()
   local list = passing and Tr.missing()
   list = list and payable(list)
@@ -357,7 +363,7 @@ function Tr.put(res)
   for _, r in ipairs(list and list.portal or {}) do -- (a Mage's teleport to that city: its portal trainer stands close by)
     if e.zone:find(r.name:match(": (.+)$"), 1, true) then step.text = step.text .. " The portal trainer there has " .. nameOf(r) .. "." end
   end
-  if res.beside then res.dungeonSide, res.beside = res.step, nil -- (the dungeon quest by your way: back on its own line)
+  if res.beside then res.dungeonSide, res.beside, res.besideStep = res.step, nil, nil -- (the dungeon quest by your way: back on its own line)
   else res.story, res.storyUpcoming = res.step, res.upcoming end
   res.step, res.training, res.upcoming = step, go, {}
 end

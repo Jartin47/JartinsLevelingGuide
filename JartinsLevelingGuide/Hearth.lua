@@ -79,6 +79,9 @@ local INNS = {
   { 7733, "Innkeeper Fizzgrimble", 1446, 52.5, 27.9, nil, "Gadgetzan" },
   { 7736, "Innkeeper Shyria", 1444, 30.9, 43.4, "A", "Feathermoon Stronghold" },
   { 7737, "Innkeeper Greul", 1444, 74.9, 45.2, "H", "Camp Mojache" },
+  -- ("There's an innkeeper at 42.31, 69.61 in Shen'dralas", "Yes, the innkeeper is Adarien", the owner, 2026-12-31: in the temple, by its
+  -- western door. The owner plays the Alliance: theirs alone until a Horde character has talked to them)
+  { 252691, "Adarien", 2652, 42.3, 69.6, "A", "the temple of Shen'dralas" },
   { 7744, "Innkeeper Thulfram", 1425, 13.6, 41.8, "A", "Aerie Peak" },
   { 14731, "Lard", 1425, 78.2, 81.3, "H", "Revantusk Village" },
   { 11118, "Innkeeper Vizzie", 1452, 61.3, 38.8, nil, "Everlook" },
@@ -143,8 +146,10 @@ local function side()
   local f = UnitFactionGroup and UnitFactionGroup("player")
   return (f == "Alliance" and "A") or (f == "Horde" and "H") or nil
 end
--- the inns open to you: { id, name, zone, x, y, town }
+-- the inns open to you: { id, name, zone, x, y, town }. After the list's those this copy learned by itself (Collector.lua), by number: for the side
+-- whose characters their innkeepers talked to. One from before 2.28.5 doesn't say for which, and waits until you talk to them again.
 local inns, innsFor
+local foundFor, found -- (H.home's)
 function H.inns()
   local sd = side()
   if inns and innsFor == sd then return inns end
@@ -152,8 +157,19 @@ function H.inns()
   for _, e in ipairs(INNS) do
     if not e[6] or e[6] == sd then inns[#inns + 1] = { id = e[1], name = e[2], zone = Z.name(e[3]), x = e[4], y = e[5], town = e[7] } end
   end
+  local listed, own = {}, {}
+  for _, e in ipairs(INNS) do listed[e[1]] = true end
+  for id, e in pairs(ns.db and ns.db.collected and ns.db.collected.inns or {}) do
+    if type(id) == "number" and id > 0 and not listed[id] and type(e) == "table" and e.zone and e.x and e.y
+      and (e.faction == "Neutral" or sd and e.faction == (sd == "A" and "Alliance" or "Horde")) then
+      own[#own + 1] = { id = id, name = e.name, zone = Z.name(e.zone), x = e.x, y = e.y, town = e.town or Z.name(e.zone) }
+    end
+  end
+  table.sort(own, function(a, b) return a.id < b.id end)
+  for _, e in ipairs(own) do inns[#inns + 1] = e end
   return inns
 end
+ns.on("CE_INN", function() inns, foundFor = nil, nil end) -- (one was learned)
 -- the game's word for a place and the list's: "Theramore Isle" and Theramore, "The Crossroads" and Crossroads
 local function bare(s) return (s:lower():gsub("^the ", "")) end
 local function same(a, b)
@@ -171,7 +187,6 @@ local function bound() -- what the game calls your home
 end
 -- Your home's spot: noted when you set it or arrived there, else the inn of the town it is named after, else where the guide's own
 -- step sends you to set it (Farholde Keep: nobody's data lists an innkeeper there). Nil where none tells: then nothing is promised.
-local foundFor, found
 function H.home()
   local name = bound()
   if not name then return nil end
@@ -237,13 +252,30 @@ function H.casts(later)
 end
 -- One leg: its seconds the quickest way, and the cast that way begins with (nil: the road). road: its seconds by road; from: a
 -- function, seconds to the leg's end from where a cast leads. kept: the cast on offer now stays until it saves only half.
-local function choose(road, casts, from, kept)
+-- line: both ends lie in one zone, and so long is the straight line between them. A cast that leads out of that zone has to save its minutes
+-- against the line too, not only against the road: where the guide takes a way in the zone for much longer than it is, it must not send you out of
+-- the zone for it (Kog'thug in Shen'dralas, whom it thought shut in with the pass to Mulgore until 2.28.5: a recall to Desolace, and 3,500 yards to
+-- walk back). One that ends in the zone sends nobody away, nor does one that ends nearer to the goal than you stand (Ironforge, for the other side of
+-- its gate): they are weighed against the road alone. And only where the road looks wrong, more than WRONG times as long as the line (since 2.28.7):
+-- in the trips of all 56 a road in one zone takes up to two and a half times the line, one that hung on a wrong corner six times and more. Where the
+-- road is sound the cast has to save its minutes against the road and nothing else.
+local WRONG = 4
+local function straight(from, to)
+  local yd = from and to and from.zone and from.zone == to.zone and R.yards(from, to)
+  return yd and { zone = from.zone, to = to, yd = yd, secs = yd / T.walkSpeed() } or nil
+end
+local function away(e, line)
+  return not (e.to and (e.to.zone == line.zone or (R.yards(e.to, line.to) or HUGE) < line.yd))
+end
+local function choose(road, casts, from, kept, line)
   local best, by = road, nil
   if road < CAST + SPELL then return road end
+  local wrong = line and road > WRONG * line.secs
   for _, e in ipairs(casts) do
     if e.wait <= 0 then
       local s = from(e)
-      if s and best - (s + CAST) >= e.least * (e.c == kept and 0.5 or 1) then best, by = s + CAST, e end
+      local against = wrong and away(e, line) and math.min(best, line.secs) or best
+      if s and against - (s + CAST) >= e.least * (e.c == kept and 0.5 or 1) then best, by = s + CAST, e end
     end
   end
   return best, by
@@ -253,7 +285,7 @@ H.choose = choose
 function H.seconds(from, to)
   local road = R.seconds(from, to)
   if not road then return nil end
-  return choose(road, H.casts(), function(e) return R.seconds(e.to, to) end)
+  return choose(road, H.casts(), function(e) return R.seconds(e.to, to) end, nil, straight(from, to))
 end
 
 -- How long the way to a spot takes with that cast before it (nil: by road), and nothing but that: no deaths, no danger counted.
@@ -277,17 +309,17 @@ function H.detours(here, spots, dest, pause)
   for i, s in ipairs(spots) do froms[n + i] = s end
   local on, out = R.times(froms, dest, pause), {}
   if not on[1] then return nil end
-  local function leg(road, ready, secs) return choose(road, ready, function(e) return secs[e.i + 1] or nil end) end
-  local straight = leg(on[1], casts, on)
+  local function leg(road, ready, secs, from, to) return choose(road, ready, function(e) return secs[e.i + 1] or nil end, nil, straight(from, to)) end
+  local direct = leg(on[1], casts, on, here, dest)
   froms = { unpack(froms, 1, n) }
   for i, s in ipairs(spots) do
     if pause then pause() end
     local to = on[n + i] and R.times(froms, s, pause)
     if to and to[1] then
-      local there, by = leg(to[1], casts, to)
+      local there, by = leg(to[1], casts, to, here, s)
       local ready = {}
-      for k, e in ipairs(casts) do ready[k] = { c = e.c, i = k, least = e.least, wait = e == by and (e.c.cd or 0) or math.max(0, e.wait - there) } end
-      out[i] = { there = there, by = by and by.c, extra = math.max(0, there + leg(on[n + i], ready, on) - straight) }
+      for k, e in ipairs(casts) do ready[k] = { c = e.c, to = e.to, i = k, least = e.least, wait = e == by and (e.c.cd or 0) or math.max(0, e.wait - there) } end
+      out[i] = { there = there, by = by and by.c, extra = math.max(0, there + leg(on[n + i], ready, on, s, dest) - direct) }
     else out[i] = false end
   end
   return out
@@ -320,7 +352,7 @@ function H.over(way, here, dest)
   local key = string.format("%s:%.0f:%.0f", tostring(dest.zone), dest.x or 0, dest.y or 0)
   local offer = offerFor(key)
   local secs, by
-  if on() then secs, by = choose(way.eta + (way.risk or 0), H.casts(), function(e) return R.seconds(e.to, dest) end, offer and offer.c) end
+  if on() then secs, by = choose(way.eta + (way.risk or 0), H.casts(), function(e) return R.seconds(e.to, dest) end, offer and offer.c, straight(here, dest)) end
   if not by then drop(key); return nil end
   local c, rest = by.c, R.plan(by.to, dest, true)
   if not offer or offer.c ~= c then
@@ -390,11 +422,14 @@ local AGAIN = 600     -- seconds until it asks again at the same inn
 local nearInn, tip    -- the inn you are at; { inn, saves, had = did it know your home? }
 local lead            -- the inn the arrow leads to
 local asked = {}      -- inn's number -> { t = when, step = for which step, home, tip = the answer }
+local binding         -- you have just set a new home, and where it is hasn't been read yet
 -- The places the guide leads to next: the step in hand, the rest of its chapter, the other chapters in its zone, then the
 -- rest of the route in its order. A step right beside the one before it is no trip.
--- (cur.behind: the step a flight master's stop has been put before, Flights.lua)
+-- (Where you go next is cur.behind, the step a flight master's stop has been put before, Flights.lua, or cur.step. After it comes the story in
+-- hand, N.inHand, with a trainer or a hand-in by the way in front of it: what is counted ahead is counted from there.)
 -- each: for who wants only the steps in their order: called with each of them until it says true; no spot is looked up then, which is what costs time.
-local function ahead(cur, most, each)
+-- pause: called before each step, for who looks far ahead in the background (Engine.lua gives the frame back there).
+local function ahead(cur, most, each, pause)
   local out, seen, L = {}, {}, cur.id and cur.id.level or UnitLevel("player")
   local skipped = ns.char and ns.char.ui.skipped or {}
   local function add(st)
@@ -410,13 +445,15 @@ local function ahead(cur, most, each)
   local function chapter(a)
     for _, st in ipairs(a.arc.steps) do
       if #out >= most then return end
+      if pause then pause() end
       if not st.done and not skipped[st.key] and N.applies(st, cur.id) and (st.gate == "ok" or st.gate == "wait"
         or (st.gate == "later" and (st.holdAt or (st.qlevel or L) - 2) <= L + 2)) then add(st) end
     end
   end
-  local first = cur.behind or cur.step
+  local next, first = cur.behind or cur.step, N.inHand(cur)
   local mine = first.arc
   local zone = mine and mine.zone
+  if not each then add(next) end
   add(first)
   local function turn(a) -- when a chapter's turn comes: 1, 2 or 3
     if a.arc == mine then return 1 end
@@ -429,14 +466,14 @@ local function ahead(cur, most, each)
   return out
 end
 H.ahead = ahead
--- What `spots` places would each save on the trips, if your home were there. A trip: { road = seconds, [spot's place] = seconds }.
-local function saved(trips, casts, at)
+-- What `spots` places would each save on the trips, if your home were there. A trip: { road = seconds, [spot's place] = seconds, near = straight }.
+local function saved(trips, casts, at, home)
   local waits, sum = {}, 0
   for _, e in ipairs(casts) do waits[e.c] = e.wait end
   for _, t in ipairs(trips) do
     local list = {}
-    for i, e in ipairs(casts) do if not e.c.home or at then list[#list + 1] = { c = e.c, at = e.c.home and at or 100 + i, wait = waits[e.c], least = e.least } end end
-    local secs, by = choose(t.road, list, function(e) return t[e.at] or nil end)
+    for i, e in ipairs(casts) do if not e.c.home or at then list[#list + 1] = { c = e.c, to = e.c.home and home or not e.c.home and e.to or nil, at = e.c.home and at or 100 + i, wait = waits[e.c], least = e.least } end end
+    local secs, by = choose(t.road, list, function(e) return t[e.at] or nil end, nil, t.near)
     sum = sum + t.road - secs
     if by and by.c.cd then waits[by.c] = by.c.cd end
     for c, w in pairs(waits) do waits[c] = w - secs - WORK end
@@ -459,10 +496,11 @@ function H.weigh(inn, pause)
     for k, e in ipairs(casts) do if not e.c.home and e.to then froms[#froms + 1] = e.to; slot[#slot + 1] = 100 + k end end
     local secs, t = R.times(froms, T.place(stops[i]), pause or function() end, true), {}
     for k, s in ipairs(secs) do t[slot[k]] = s end
+    t.near = straight(stops[i - 1], stops[i])
     if t.road then trips[#trips + 1] = t end
     if pause then pause() end
   end
-  return saved(trips, casts, 1) - saved(trips, casts, home and 2 or nil), home ~= nil, #trips
+  return saved(trips, casts, 1, spots[1]) - saved(trips, casts, home and 2 or nil, spots[2]), home ~= nil, #trips
 end
 -- (the tracker's line and the arrow's target, but not in the middle of an answer)
 local function turned()
@@ -483,7 +521,7 @@ local function look(inn)
   ns.Engine.queueJob("home", function()
     local more, had = H.weigh(inn, ns.Engine.yield)
     e.tip = more and more >= MORE and { inn = inn, saves = math.floor(more / 60 + 0.5), had = had } or nil
-    if nearInn == inn.id and tip ~= e.tip then tip = e.tip; turned() end
+    if asked[inn.id] == e and nearInn == inn.id and tip ~= e.tip then tip = e.tip; turned() end -- (not once you have set another home meanwhile)
   end)
 end
 -- Skipped: that inn stays out for as long as your home is where it is now.
@@ -547,14 +585,22 @@ function H.tick(p)
     end
   end
   local name = bound()
-  if near and name and called(name, near) then near = nil end -- (it is your home already)
+  -- (it is your home already: by its name, or by the spot noted when you set it, whatever the game calls that place; and until the spot of a new
+  -- home has been read nothing is said, or the inn you have just chosen would be offered again)
+  if near and (binding or name and called(name, near)) then near = nil end
+  local own = near and ns.char and ns.char.home
+  if type(own) == "table" and own.x and own.name == name then
+    local yd = R.yards(T.place({ zone = Z.name(own.zone), x = own.x, y = own.y }), T.place(near))
+    if yd and yd <= AT_HOME then near = nil end
+  end
   nearInn = near and near.id or nil
   if tip and tip.inn.id ~= nearInn then tip = nil; turned() end
   if near then look(near) end
 end
 ns.on("HEARTHSTONE_BOUND", function()
+  asked, binding = {}, true
   if tip then tip = nil; turned() end
-  ns.after(0.5, function() T.map.forget(); note(T.map.read()) end)
+  ns.after(0.5, function() binding = nil; T.map.forget(); note(T.map.read()) end)
 end)
 ns.onUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(_, b, c)
   local id = plain(c or b)

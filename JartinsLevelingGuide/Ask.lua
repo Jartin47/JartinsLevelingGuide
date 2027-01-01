@@ -12,6 +12,7 @@ local list = {} -- the questions waiting: { key, rank, text, buttons = { { label
 local box, open, since -- the window, the question it shows, and when that came up
 local away -- is the window put away for one of the game's own?
 local leaving -- a loading screen
+local again -- the question that was put away for no reason the guide knows, and was brought back once
 
 -- The game puts every window away when it opens a big one of its own (the map, a flight master's, its menu), when you die and
 -- perhaps at a loading screen. That is no answer. The question comes back once that is over.
@@ -33,11 +34,13 @@ local function back()
   Ask.refresh()
 end
 
-local function quiet()
+local function quiet(indoors)
   if (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player")) then return false end
   if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return false end
-  return not (IsInInstance and IsInInstance())
+  return indoors or not (IsInInstance and IsInInstance())
 end
+-- the first question that may be asked now: in a dungeon only one that is about it (q.indoors)
+local function first() for _, q in ipairs(list) do if quiet(q.indoors) then return q end end end
 local function build()
   box = CreateFrame("Frame", "JLGAsk", UIParent, BD)
   Ask.frame = box
@@ -84,13 +87,17 @@ local function build()
     end
     if crossed or (IsKeyDown and IsKeyDown("ESCAPE")) then return no() end
     away = true
-    ns.after(0.1, function() if leaving or covered() or not quiet() then back() else no() end end)
+    ns.after(0.1, function()
+      if leaving or covered() or not quiet(q.indoors) then return back() end
+      if again == q.key then return no() end -- (it doesn't stay up: then that is no answer)
+      again = q.key; back() -- the game put it away for something of its own, or Escape did and the client doesn't say so: once more
+    end)
   end)
   box:Hide()
 end
 -- show the most urgent question, or put the window away
 function Ask.refresh()
-  local q = not away and quiet() and list[1] or nil
+  local q = not away and first() or nil
   if not q then
     open = nil
     if box and box:IsShown() then box:Hide() end
@@ -117,6 +124,7 @@ function Ask.put(q)
   local at
   for i, x in ipairs(list) do if x.key == q.key then at = i end end
   if at and list[at].text == q.text then return end
+  if not at and again == q.key then again = nil end
   if at then table.remove(list, at) end
   q.rank = q.rank or 5
   at = #list + 1
@@ -147,6 +155,7 @@ Ask.called = called
 local seen, hand -- the step the arrow had last, and how many things the player had done with the guide by hand then
 local function look()
   local cur = N.latest()
+  Ask.now()
   local st = cur and cur.step
   if st and not cur.leavingBeside and cur.leavingOffer ~= "beside" then -- (a hand-in or a quest right beside you is no new target: the arrow goes on after it as it would have)
     local off = ns.Runs and ns.Runs.call(cur) -- (the arrow turns to a dungeon: time to look for a group)
@@ -201,6 +210,24 @@ local function look()
     buttons = { { YES or "Yes", function() N.answer("yes") end }, { NO or "No", function() N.answer("no") end },
       { "Always Yes", function() N.answer("yes", true) end }, { "Always No", function() N.answer("no", true) end } },
     closed = function() N.answer(nil) end })
+end
+-- Something has to be used at once, in there (Actions.lua, NOW): said until you press Ok, once for the quest.
+function Ask.now()
+  local log = N.log or ns.readQuestLog()
+  local e = ns.Actions and ns.Actions.due(log)
+  local ui = ns.char.ui
+  if not e then
+    Ask.drop("now")
+    for id in pairs(ui.toldNow or {}) do -- (the quest is gone: taken again, it is said again)
+      local held
+      for _, q in ipairs(log) do held = held or q.id == id end
+      if not held then ui.toldNow[id] = nil end
+    end
+    return
+  end
+  if ui.toldNow and ui.toldNow[e.quest] then return end
+  local function told() ui.toldNow = ui.toldNow or {}; ui.toldNow[e.quest] = true end
+  Ask.put({ key = "now", rank = -1, indoors = true, text = e.text, buttons = { { "Ok", told } }, closed = told })
 end
 Ask.look = look -- (UI.refresh calls it: it reads the one answer every window reads, and works nothing out again)
 ns.on("PLAYER_REGEN_DISABLED", function() Ask.refresh() end)

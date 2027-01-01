@@ -30,8 +30,8 @@ section 2.
    creatures stand beside the way (ForeverDB's walking map). This data is in
    the route files (Routes\*.lua) and in QuestMobs.lua, QuestSpots.lua,
    QuestLinks.lua, NpcIds.lua, TravelData.lua, TrainingData.lua, Dungeons.lua,
-   Zones.lua, Travel.lua, Hearth.lua, Keys.lua, SupplyData.lua, WaysData.lua
-   and WorkSpots.lua.
+   Zones.lua, Travel.lua, Hearth.lua, Keys.lua, SupplyData.lua, WaysData.lua,
+   CavesData.lua, WorkSpots.lua, AreaSpots.lua and ToolsData.lua.
    Each of those files says so in a line that starts
 
        -- Data: ForeverDB.net (https://foreverdb.net)
@@ -62,8 +62,12 @@ section 2.
    - CMaNGOS classic-db (https://github.com/cmangos/classic-db), the open World
      of Warcraft Classic 1.12 world database. Copyright (C) the CMaNGOS project
      and its contributors. GPL-3.0. Classic values where WoW Forever's own are
-     missing, such as who carries an item or where an objective is. They may
-     differ in WoW Forever. Thank you to the CMaNGOS project.
+     missing, such as who carries an item or where an objective is. The names
+     and numbers of the flight masters (FlightNames.lua) did not come through
+     ForeverDB.net: the guide's author read them directly from classic-db's own
+     database file. So did the items a quest needs on the way, who or what has
+     them and where they are used (ToolsData.lua). They may all differ in WoW
+     Forever. Thank you to the CMaNGOS project.
 
    - Drop counts of the Forever Drop Tables contributors
      (https://github.com/valcheffnet/DropTables), CC BY-SA 4.0
@@ -89,8 +93,9 @@ section 2.
    - What players of this guide recorded in WoW Forever and shared with its
      author: quest givers, hand-ins and places, flight masters and travel times.
    - The roads in WaysData.lua: where they run was read off the installed game by
-     the guide's author, zone by zone. No picture and no file of the game is in
-     this addon.
+     the guide's author, zone by zone. So was where walls, doors, steep slopes
+     and free ground lie that a way has to go round or may cross. No picture and
+     no file of the game is in this addon.
 
 5. World of Warcraft
    World of Warcraft, WoW Forever and their names, places and characters are

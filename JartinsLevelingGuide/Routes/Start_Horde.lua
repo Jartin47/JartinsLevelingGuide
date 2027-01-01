@@ -465,7 +465,7 @@ ns.Nav.addRoute({
         S("do", "Night Web's Hollow", nil, TG, 26, 58, { id = 380, lvl = 4, text = "Young and adult Night Web Spiders." }),
         S("do", "A Light in the Darkness", nil, "Tirisfal Glades", 24.5, 60.4, { id = 98389, lvl = 4, text = "Free 6 Webbed Forsaken in the hollow (24.5, 60.4)." }),
         S("do", "Coming to Terms", nil, "Tirisfal Glades", 27.7, 64.0, { id = 91208, lvl = 4, text = "The Frightened Paladin (27.7, 64.0).", min = 4, class = "PALADIN" }),
-        S("do", "Marla's Last Wish", nil, TG, 36.7, 61.6, { id = 6395, lvl = 5, text = "Samuel Fipps carries the skull. Bury it at Marla's grave (31.2, 65.1)." }),
+        S("do", "Marla's Last Wish", nil, TG, 36.7, 61.6, { id = 6395, lvl = 5, text = "Samuel Fipps carries what is left of him. It is buried at Marla's Grave." }),
         S("turnin", "Rattling the Rattlecages", "Shadow Priest Sarvis", TG, 30.9, 66.2, { id = 3901, lvl = 3 }),
         S("turnin", "Night Web's Hollow", "Executor Arren", TG, 32.1, 66.0, { id = 380, lvl = 4 }),
         S("turnin", "A Light in the Darkness", "Aramis Hammerhand", "Tirisfal Glades", 31.1, 66.3, { id = 98389, lvl = 4 }),

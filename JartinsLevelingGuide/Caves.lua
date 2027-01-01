@@ -286,7 +286,7 @@ function C.mark(st, p)
   if m.up and least(m.up, x, y) < least(m.down, x, y) then return nil end
   return c.name, c.zone, x, y
 end
-local function caveOf(p) -- the cave of a marked place (three of them are just called "the cave")
+local function caveOf(p) -- the cave of a marked place (some of them are just called "the cave")
   for _, o in ipairs(ns.CavesData or {}) do if o.name == p.under and o.zone == p.zone then return o end end
 end
 -- where the ways into the cave of a marked place are, in words

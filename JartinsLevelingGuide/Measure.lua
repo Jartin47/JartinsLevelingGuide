@@ -22,11 +22,16 @@
 --           hits by its level, with your armor
 --   arm     your plain hits by both levels ("35:36"), against what the sheet promised (that is its armor)
 --   mobs    creatures by number and level: health, kind, attack speed
---   xp      experience for a kill by your level and the creature's; kills: how long a fight with one kill took
+--   xp      experience for a kill alone, by your level and the creature's, where the plain reward is told: a rested share only where the
+--           client's own line names it. kills: how long a fight with one kill took
+--   kx      every kill's experience as the client told it, alone and in a group of up to five: what it depends on (both levels, the creature's
+--           kind, the others' levels and whether they were near and alive, the dungeon's or the map's number, rested, the campfire's marks, a
+--           meal) and the line's numbers: e the rested share, g the group's bonus, p a penalty, t what no string of the client's explains, d how
+--           much of your rested experience was gone a moment later. 0: it died in a dungeon with your group and nobody got anything
 --   gaps    how long it was from one fight to the next
 --   casts   swings around a spell with a cast time (does the swing timer wait, go on, or start again)
 --   trace   the last fights as they went, event by event: the rules above are checked against it
--- No names (yours or a creature's), no items, no places, no dates. It is kept in JLGDB.measure, by class, on this PC
+-- No names (yours or a creature's), no items, no dates, and of a place only its number, with a kill's experience. It is kept in JLGDB.measure, by class, on this PC
 -- only: it is no part of the export code, and Share.lua knows nothing of it. Before any of it is shared between
 -- players the consent text has to name it. Setting `measure` (on); /jlg measure [off|on|clear].
 --
@@ -37,7 +42,7 @@
 -- secret: then it is left out. What the rules cannot tell apart yet: a bleed's ticks look like swings, a
 -- channelled spell's ticks like several things at once. The trace shows them as they were.
 local ADDON, ns = ...
-local M = { RULES = 1, TIPS = 140, SPEEDS = 80, CASTS = 60, SAMPLES = 12, SPELLS = 80, MOBS = 800, PAIRS = 900, KINDS = 12,
+local M = { RULES = 1, TIPS = 140, SPEEDS = 80, CASTS = 60, SAMPLES = 12, SPELLS = 80, MOBS = 800, PAIRS = 900, KILLS = 700, KINDS = 12,
   TRACES = 60, TRACE_LEN = 1600 }
 ns.Measure = M
 -- Spells a class may have though no talent and no trainer of today's game gives them: is one known?
@@ -1085,8 +1090,8 @@ end
 -- ---------- the target, kills ----------
 local function retarget()
   commit(); settle()
-  if tg.ok then old.name, old.lvl, old.elite = tg.name, tg.lvl, tg.elite end
-  tg.ok, tg.why, tg.name = false, "-", nil
+  if tg.ok then old.name, old.lvl, old.elite, old.kind, old.life = tg.name, tg.lvl, tg.elite, tg.kind, tg.life end
+  tg.ok, tg.why, tg.name, tg.died, tg.life = false, "-", nil, nil, nil
   loose.t, own.t = nil, -10
   if not wanted() then return end
   if ask(UnitExists, "target") then
@@ -1102,6 +1107,8 @@ local function retarget()
         local kind = ask(UnitClassification, "target")
         tg.ok, tg.lvl = true, lvl
         tg.elite = kind == "elite" or kind == "rareelite" or kind == "worldboss"
+        tg.kind = kind == "worldboss" and "b" or tg.elite and "e" or kind == "rare" and "r" or ""
+        tg.life = {} -- (what is known of this one's death)
         tg.name = ask(UnitName, "target") -- in memory only: whose death an experience line tells of
         local id = ns.unitId("target")
         local hp = num((ask(UnitHealthMax, "target")))
@@ -1120,46 +1127,163 @@ local function retarget()
   if fight then note(GetTime(), targetCode()) end
 end
 
--- "%s dies, you gain %d experience." as a pattern, in the client's own wording where it has one
-local XP
-local function xpPattern()
-  local english = "%s dies, you gain %d experience."
-  local s = type(COMBATLOG_XPGAIN_FIRSTPERSON) == "string" and COMBATLOG_XPGAIN_FIRSTPERSON or english
-  local a, b = s:find("%s", 1, true), s:find("%d", 1, true)
-  if not (a and b and a < b) then s = english end
-  s = s:gsub("%.$", ""):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0")
-  s = s:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
-  return "^" .. s .. "(.*)$"
+-- ---------- experience for a kill ----------
+-- The client's own lines for it, in its own language (its global strings): what you gain, and in brackets what of it is a bonus or was taken off, for
+-- being rested (or tired), for the group, for a raid. Which words stand for what is never guessed: a bracket no string of the client's explains is
+-- kept as its numbers alone.
+local KINDS = { "EXHAUSTION1", "EXHAUSTION2", "EXHAUSTION3", "EXHAUSTION4", "EXHAUSTION5", "FIRSTPERSON" }
+local lines
+-- a string of the client's as a pattern, and which capture holds which of its arguments ("%2$d" as well)
+local function pattern(s, open)
+  local at, n = {}, 0
+  if open then s = s:gsub("%.$", "") end
+  s = s:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%(%d?)%%?%$?([sd])", function(i, kind)
+    n = n + 1
+    i = tonumber(i) or n
+    at[i] = n
+    return kind == "d" and "(%d[%d%.,]*)" or i == 1 and "(.+)" or "(.-)"
+  end)
+  return "^" .. s .. (open and "(.*)$" or "$"), at, n
+end
+local function build()
+  lines = {}
+  local function add(text, rested, more, open)
+    local pat, at, n = pattern(text, open)
+    if at[1] and at[2] then lines[#lines + 1] = { pat = pat, at = at, rested = rested, more = more, tail = open and n + 1 } end
+  end
+  for _, k in ipairs(KINDS) do
+    for _, end_ in ipairs({ "_GROUP", "_RAID", "" }) do
+      local s = _G["COMBATLOG_XPGAIN_" .. k .. end_]
+      if type(s) == "string" and not (k == "FIRSTPERSON" and end_ == "") then add(s, k ~= "FIRSTPERSON", end_ == "_GROUP" and "g" or end_ == "_RAID" and "p" or nil) end
+    end
+  end
+  -- (the plain one last: it fits every line, and what comes after it is the bracket nobody explained)
+  add(type(COMBATLOG_XPGAIN_FIRSTPERSON) == "string" and COMBATLOG_XPGAIN_FIRSTPERSON or "%s dies, you gain %d experience.", nil, nil, true)
+end
+local function digits(v) return v and tonumber((v:gsub("%D", ""))) or nil end
+-- a line -> whose death, what you gained, of it the rested share (e; less than nothing: a penalty), the group's bonus (g), the raid's penalty (p),
+-- and the numbers of a bracket no string explained (tail)
+local function readLine(text)
+  if not lines then build() end
+  for _, l in ipairs(lines) do
+    local a = { text:match(l.pat) }
+    local gain = a[1] and digits(a[l.at[2]])
+    if gain then
+      local r = { name = a[l.at[1]], gain = gain }
+      if l.rested then
+        local e = a[l.at[3] or 0]
+        r.e = digits(e)
+        if r.e and e:find("%-") then r.e = -r.e end
+      end
+      if l.more then r[l.more] = digits(a[l.at[l.rested and 5 or 3] or 0]) end
+      local tail = l.tail and {} or nil
+      for v in (tail and a[l.tail] or ""):gmatch("[%+%-]?%d[%d%.,]*%%?") do if #tail < 4 then tail[#tail + 1] = v end end
+      r.tail = tail and tail[1] and table.concat(tail, " ") or nil
+      return r
+    end
+  end
+end
+-- your rested experience still to come, and whether you were rested for this kill
+local pool, due = nil, {} -- (what was left of it before; the kills whose share isn't read yet)
+local function restPool() return num((ask(GetXPExhaustion))) or 0 end
+local function isRested() return (pool or 0) > 0 or num((ask(GetRestState))) == 1 or restPool() > 0 end
+-- How many are you, and the others' levels, the highest first: d dead, f too far to be seen, v in sight but out of range, ? not told. Nil in a raid.
+local function party()
+  local n = num((ask(GetNumGroupMembers))) or 0
+  if ask(IsInRaid) or n > 5 then return nil end
+  if n < 2 then return 1, "" end
+  local t = {}
+  for i = 1, n - 1 do
+    local u = "party" .. i
+    local near, seen = ask(UnitInRange, u), ask(UnitIsVisible, u)
+    t[i] = string.format("%02d", num((ask(UnitLevel, u))) or 0) .. (ask(UnitIsDeadOrGhost, u) and "d" or "") .. (seen == nil and "?" or not seen and "f" or near and "" or "v")
+  end
+  table.sort(t, function(x, y) return x > y end)
+  return n, table.concat(t, ",")
+end
+-- where: i and the number of the dungeon, or m and that of the map
+local function place()
+  if ask(IsInInstance) then
+    local ok, id = pcall(function() return (select(8, GetInstanceInfo())) end)
+    return "i" .. (ok and num(id) or 0)
+  end
+  return "m" .. (num((ask(C_Map and C_Map.GetBestMapForUnit, "player"))) or 0)
+end
+-- What a kill's experience depends on, as one word: both levels with the creature's kind, who is in the group, where, and what adds to it: r rested,
+-- c the campfire's marks, m a meal that says so, w Well Fed.
+local CAMPFIRE, MEAL, FED = 429959, 1243969, 1249519
+local function killKey(who, n, others)
+  local au = readAuras()
+  return myLevel .. ":" .. who.lvl .. (who.kind or "") .. "|" .. n .. (others ~= "" and ":" .. others or "") .. "|" .. place() .. "|" .. (isRested() and "r" or "") ..
+    (au and "c" .. (au[CAMPFIRE] or 0) .. (au[MEAL] and "m" or "") .. (au[FED] and "w" or "") or "?")
+end
+local function keepKill(key, v)
+  local e = db.kx[key]
+  if not e and count(db.kx) < M.KILLS then e = {}; db.kx[key] = e end
+  if not e then return end
+  if e[v] then e[v] = e[v] + 1 elseif count(e) < 6 then e[v] = 1 end
+  bump("kx")
+end
+-- The rested share as the client keeps it: how much of it is gone a moment after the kill. Of several kills in that moment it isn't told whose.
+local function killsDone()
+  if not due[1] or not db then due = {}; return end
+  local now = restPool()
+  local gone = pool and pool - now or 0
+  for _, k in ipairs(due) do keepKill(k.key, k.v .. (gone > 0 and (due[2] and "d?" or "d" .. gone) or "")) end
+  pool, due = now, {}
 end
 local function xpLine(text)
   if not wanted() or not myLevel then return end
   text = plain(text)
   if type(text) ~= "string" then return end
-  XP = XP or xpPattern()
-  local name, gain, rest = text:match(XP)
-  if not name or not solo() then return end
+  local r = readLine(text)
+  if not r then return end
   local t = GetTime()
-  local who = (tg.ok and tg.name == name and tg) or (old.name == name and old) or nil
+  local who = (tg.ok and tg.name == r.name and tg) or (old.name == r.name and old) or nil
+  if who and who.life then who.life.paid = true end
+  local n, others = party()
+  if not n then bump("xpRaid"); return end
   if not who then bump("xpOther"); return end
-  if rest:find("%-%d") then return end -- a penalty: not the plain reward
-  local base = tonumber(gain) - (tonumber(rest:match("%+(%d+)")) or 0) -- less the rested share
-  if base <= 0 then return end
+  local rested = isRested()
+  due[#due + 1] = { key = killKey(who, n, others), v = r.gain .. (r.e and (r.e < 0 and "e" or "e+") .. r.e or "") .. (r.g and "g+" .. r.g or "") .. (r.p and "p-" .. r.p or "") ..
+    (r.tail and "t" .. r.tail or "") }
+  if not due[2] then ns.after(0.6, killsDone) end
+  if n > 1 or r.p or r.g or (r.e or 0) < 0 then return end
+  -- alone: the plain reward, where the line names the rested share or there is none to name
+  local plainly = r.e and r.gain - r.e or not rested and not r.tail and r.gain or nil
   local pair = myLevel .. ":" .. who.lvl .. (who.elite and "e" or "")
-  local e = db.xp[pair]
-  if not e and count(db.xp) < M.PAIRS then e = {}; db.xp[pair] = e end
-  if e then
-    if e[base] then e[base] = e[base] + 1 elseif count(e) < 6 then e[base] = 1 end
-    bump("xp")
+  if plainly and plainly > 0 then
+    local e = db.xp[pair]
+    if not e and count(db.xp) < M.PAIRS then e = {}; db.xp[pair] = e end
+    if e then
+      if e[plainly] then e[plainly] = e[plainly] + 1 elseif count(e) < 6 then e[plainly] = 1 end
+      bump("xp")
+    end
   end
   local f = during(t)
   if f and f.solo then
     f.kills, f.pair, f.t1 = f.kills + 1, f.pair or pair, t
-    note(t, "x" .. base)
+    note(t, "x" .. (plainly or r.gain))
   end
+end
+-- In a dungeon with your group a creature may die and nobody gets anything (one too low for one of you): that is noted as 0.
+local crew = false -- in a dungeon, two to five of you
+local function crewNow()
+  local n = num((ask(GetNumGroupMembers))) or 0
+  crew = n > 1 and n < 6 and not ask(IsInRaid) and ask(IsInInstance) == true
+end
+local function targetDied()
+  if not crew or not tg.ok or tg.died or not wanted() or not ask(UnitIsDead, "target") then return end
+  tg.died = true
+  if ask(UnitIsTapDenied, "target") then return end
+  local who = tg.life
+  local n, others = party()
+  local key = n and killKey(tg, n, others)
+  if key then ns.after(2, function() if db and not who.paid then keepKill(key, "0") end end) end
 end
 
 -- ---------- setting up ----------
-local KEPT = { "sheets", "known", "speed", "mobs", "xp", "kills", "gaps" }
+local KEPT = { "sheets", "known", "speed", "mobs", "xp", "kx", "kills", "gaps" }
 local RULED = { "out", "inc", "hurt", "arm", "cast", "dmg", "casts", "trace" } -- what rests on this file's rules for a fight
 local function init()
   local d = ns.db
@@ -1172,6 +1296,11 @@ local function init()
   if type(d.measure) ~= "table" then d.measure = { v = 1 } end
   local m = d.measure[class]
   if type(m) ~= "table" then m = {}; d.measure[class] = m end
+  -- (up to 2.28.1 rested kills stood among the others in xp, twice as much: they are kept apart, as they were)
+  if m.xr ~= 2 then
+    if type(m.xp) == "table" and next(m.xp) ~= nil then m.xpOld = m.xp end
+    m.xp, m.xr = nil, 2
+  end
   for _, k in ipairs(KEPT) do
     if type(m[k]) ~= "table" then m[k] = {} end
   end
@@ -1196,9 +1325,14 @@ ns.on("PLAYER_LEVEL_UP", function(l)
 end)
 ns.on("PLAYER_TARGET_CHANGED", retarget)
 ns.on("PLAYER_REGEN_DISABLED", fightBegin)
+ns.on("PLAYER_REGEN_DISABLED", function() if not due[1] then pool = restPool() end end)
 ns.on("PLAYER_REGEN_ENABLED", fightEnding)
 ns.on("CHAT_MSG_COMBAT_XP_GAIN", xpLine)
+ns.on("GROUP_ROSTER_UPDATE", crewNow)
+ns.on("PLAYER_ENTERING_WORLD", crewNow)
+ns.onUnit("UNIT_HEALTH", "target", targetDied)
 ns.on("PLAYER_LOGOUT", function()
+  killsDone()
   if fight then fightClose(fight.ending or GetTime()) end
   commit(); settle()
 end)

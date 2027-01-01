@@ -151,24 +151,42 @@ function T.localFit(zone)
   if not ox or not oy then return nil end
   return z.cont, ox, sx, oy, sy, math.min(z.x.n or 0, z.y.n or 0)
 end
--- placements other players shared: the continent most of them agree on, then their average weighted by samples
-local function sharedFit(zone)
+-- what several copies say of one place, as Collector.lua's words: only where two of them agree does it count
+local function copies(slot, word)
+  local words = {}
+  for pid, r in pairs(slot) do
+    local w = word(r)
+    w.from, w.key, w.r = ns.Share and ns.Share.copyOf(pid) or tostring(pid), tostring(pid), r
+    words[#words + 1] = w
+  end
+  return #words >= 2 and ns.Collector.agreed(words, 5, function(a, b)
+    local p, q = a.r, b.r
+    return not p.sx or math.abs(p.sx - q.sx) <= 0.1 * p.sx and math.abs(p.sy - q.sy) <= 0.1 * p.sy
+  end) or nil
+end
+-- placements other players shared: what most of them say, two at least, and of that the average weighted by samples. (How far apart two may lie:
+-- 5 thousandths of the continent, the twentieth part of a zone or so, measured at the zone's middle.)
+local function fitOf(zone)
   local c = store()
   local slot = c and c.rzones and c.rzones[Z.key(zone)]
-  if not slot then return nil end
-  local weight, cont, best = {}, nil, nil
-  for _, r in pairs(slot) do weight[r.cont] = (weight[r.cont] or 0) + r.n end
-  for k, v in pairs(weight) do if not best or v > best or (v == best and k < cont) then cont, best = k, v end end
-  if not cont then return nil end
+  local group = slot and copies(slot, function(r) return { zone = r.cont, x = (r.ox + 50 * r.sx) * 1000, y = (r.oy + 50 * r.sy) * 1000 } end)
+  if not group then return nil end
   local W, ox, sx, oy, sy = 0, 0, 0, 0, 0
-  for _, r in pairs(slot) do
-    if r.cont == cont then
-      W = W + r.n
-      ox, sx, oy, sy = ox + r.ox * r.n, sx + r.sx * r.n, oy + r.oy * r.n, sy + r.sy * r.n
-    end
+  for _, w in ipairs(group) do
+    local r = w.r
+    W = W + r.n
+    ox, sx, oy, sy = ox + r.ox * r.n, sx + r.sx * r.n, oy + r.oy * r.n, sy + r.sy * r.n
   end
   if W <= 0 then return nil end
-  return cont, ox / W, sx / W, oy / W, sy / W
+  return { group.at.zone, ox / W, sx / W, oy / W, sy / W }
+end
+local fits, fitsV = {}, nil -- (kept until the flight data or another copy's word changes: T.version)
+local function sharedFit(zone)
+  if not zone then return nil end
+  if fitsV ~= T.version then fits, fitsV = {}, T.version end
+  local f = fits[zone]
+  if f == nil then f = fitOf(zone) or false; fits[zone] = f end
+  if f then return f[1], f[2], f[3], f[4], f[5] end
 end
 T.sharedFit = sharedFit
 
@@ -550,10 +568,12 @@ function T.nodes()
     -- where you stood, else where the client's own map has it, else the fit from the flight map
     local p = { key = key, name = name, zone = n.zone and Z.name(n.zone) or nodeZone(name), x = n.x, y = n.y, cont = n.cont, cx = n.cx, cy = n.cy }
     local m = client[key]
-    if m and not (n.zone and n.x and n.cx) then p.cont, p.cx, p.cy = m.cont, m.cx, m.cy end
+    if n.shared then p.zone, p.x, p.y, p.cx, p.cy = m and m.zone or p.zone, nil, nil, nil, nil end -- (another copy's word comes last, below)
+    if m and (n.shared or not (n.zone and n.x and n.cx)) then p.cont, p.cx, p.cy = m.cont, m.cx, m.cy end
     if not p.cx and n.tx and n.cont then
       p.cx, p.cy = fitXY(c.taxi.fit[n.cont], n.tx, n.ty, 0.02)
     end
+    if not p.cx and n.shared and n.cx then p.zone, p.x, p.y, p.cont, p.cx, p.cy = n.zone and Z.name(n.zone) or p.zone, n.x, n.y, n.cont, n.cx, n.cy end
     if p.cx and not name:find("^zzOLD") then out[#out + 1] = p; have[key] = true end
   end
   for _, m in ipairs(fromMap) do
@@ -688,16 +708,17 @@ local function taxiAt(i)
   return nil
 end
 -- The flight you take: where it goes, and, when it is the one the arrow led to, how long the way takes from now on.
-local rc = {} -- (T.route's plan)
+local rc, led = {}, {} -- (T.route's last plan, and the one the arrow follows)
 local function takesOff(i)
   flyingTo, T.flight = taxiAt(i) or flyingTo, nil
   local ok, fl = pcall(function()
-    local plan = rc.plan and rc.plan.road or rc.plan
+    local plan = led.plan and led.plan.road or led.plan
     local fl = plan and plan.flight
     return fl and flyingTo and ns.Roads.flightId(flyingTo.name) == fl.id and fl or nil
   end)
   if ok and fl then T.flight = { ends = GetTime() + fl.secs, rest = fl.rest } end
 end
+T.takesOff = takesOff
 local function hookTakeTaxi()
   if T.hooked or not TakeTaxiNode then return end
   T.hooked = true
@@ -714,21 +735,30 @@ local function hookTakeTaxi()
 end
 
 -- ---------- docks (learned from rides) ----------
+-- A ride teaches where its dock is, by the spot you stood at before it and after it; but many wait at the inn, or stop first in the middle of the town. So
+-- where the guide knows the dock, a spot more than DOCKED yards from it is none (up to 2.28.1 the average drifted off the pier).
+local DOCKED = 100
+local function docked(e, p)
+  if not e.x or e.approx then return true end
+  local yd = yards(place({ zone = e.zone, x = e.x, y = e.y }), p)
+  return not yd or yd <= DOCKED
+end
 local function endpointPos(e)
   local c = store()
   local d = c and c.docks[e.key]
   if d and d.x then
     local p = place({ zone = Z.name(d.zone), x = d.x, y = d.y })
-    if p.cx then p.learned = true; return p end
+    if p.cx and docked(e, p) then p.learned = true; return p end
   end
-  -- spots other players learned on their rides, weighted by how many rides each saw
+  -- spots other players learned on their rides, two that agree at least, weighted by how many rides each saw
   local rd = c and c.rdocks and c.rdocks[e.key]
-  if rd then
+  local group = rd and copies(rd, function(r) return { zone = e.key, x = r.x, y = r.y } end)
+  if group then
     local W, x, y = 0, 0, 0
-    for _, r in pairs(rd) do W, x, y = W + r.n, x + r.x * r.n, y + r.y * r.n end
+    for _, w in ipairs(group) do W, x, y = W + w.r.n, x + w.r.x * w.r.n, y + w.r.y * w.r.n end
     if W > 0 then
       local p = place({ zone = e.zone, x = x / W, y = y / W })
-      if p.cx then p.learned, p.shared = true, true; return p end
+      if p.cx and docked(e, p) then p.learned, p.shared = true, true; return p end
     end
   end
   if e.x then
@@ -757,9 +787,12 @@ local function learnDock(fromP, toP)
       if e1.zone == fromP.zone and e2.zone == toP.zone then
         for _, side in ipairs({ { e1, fromP }, { e2, toP } }) do
           local e, p = side[1], side[2]
-          local d = c.docks[e.key] or { zone = Z.key(e.zone), n = 0, x = 0, y = 0 }
-          d.x = (d.x * d.n + p.x) / (d.n + 1); d.y = (d.y * d.n + p.y) / (d.n + 1); d.n = d.n + 1
-          c.docks[e.key] = d
+          local d = c.docks[e.key]
+          if not d or not docked(e, place({ zone = e.zone, x = d.x, y = d.y })) then d = { zone = Z.key(e.zone), n = 0, x = 0, y = 0 } end
+          if docked(e, place({ zone = e.zone, x = p.x, y = p.y })) then
+            d.x = (d.x * d.n + p.x) / (d.n + 1); d.y = (d.y * d.n + p.y) / (d.n + 1); d.n = d.n + 1
+            c.docks[e.key] = d
+          end
         end
         T.version = (T.version or 0) + 1
         return true
@@ -812,6 +845,9 @@ function T.tick()
   if ns.Hearth then ns.Hearth.tick(p) end
   if ns.Training then ns.Training.tick(p) end
   if ns.Flights then ns.Flights.tick(p) end
+  local held = N.held()
+  local master = T.master(held and held.step)
+  if master ~= T.ledTo then T.ledTo = master; if ns.Hearth then ns.Hearth.changed() end end -- (a flight master more or less to click on)
   -- stood still? (a boat waits at its dock, so riders count as standing there)
   if still and still.p.zone == p.zone and math.abs(still.p.x - p.x) < 0.6 and math.abs(still.p.y - p.y) < 0.6 then
     if now - still.since >= 10 then lastStill = { p = still.p, t = now } end
@@ -1157,7 +1193,7 @@ local function workSpots(st, zone)
 end
 function T.forgetAmong() amid = nil end
 function T.among(st, p, here)
-  if not (p and st.a == "do" and p.x and not p.under and here and here.x and here.zone == p.zone) then return p end
+  if not (p and st.a == "do" and p.x and not p.under and not p.tool and here and here.x and here.zone == p.zone) then return p end
   local l = workSpots(st, p.zone)
   if not l then return p end
   if amid and (amid.st ~= st or amid.zone ~= p.zone) then amid = nil end
@@ -1179,22 +1215,52 @@ function T.among(st, p, here)
 end
 -- The plan for a step is kept while nothing it depends on changes: the same step, the same flight and dock data
 -- (T.version), the same zone, and you within a few yards of where it was made. So standing still never plans
--- again, running plans at most every couple of seconds, and it is looked at afresh every half minute anyway.
+-- again, running plans at most every couple of seconds, and it is looked at afresh every half minute anyway. Each step has its own (the last PLANS
+-- asked for): the search for a flight master on the way, the trainer's and a tooltip ask for other steps than the arrow's in between.
 local REPLAN_MOVE = 0.3   -- zone map units: a few yards
 local REPLAN_EVERY = 2    -- seconds
 local REPLAN_ANYWAY = 30
+local PLANS = 6
+local plans = {} -- the newest first
+local function planOf(step)
+  for i = 1, #plans do
+    if plans[i].step == step then
+      if i > 1 then table.insert(plans, 1, table.remove(plans, i)) end
+      return plans[1]
+    end
+  end
+end
 -- Which way the arrow takes is settled by the planner, who measures walks by the straight line (Roads.lua); on the way itself (Ways.lua) they come
 -- out longer or shorter. So that the arrow doesn't turn back and forth between two ways, each looking better from where the other one leads: the one
 -- you are on holds until another saves STAY seconds against what is really left of it, and one you have left counts what it was known to take.
--- Every change of mind on the way to one spot makes the next one twice as dear. After a ride, a portal or a graveyard it is all looked at afresh.
-local STAY = 10
-local took, stepFor, stay = {}, nil, STAY -- took: by the end of a walk { secs = the whole way's from there, cont, cx, cy = where, t = when }
+-- Every change of mind on the way to one spot makes the next one twice as dear. After a ride, a portal or a graveyard it is all looked at afresh,
+-- and when nobody has asked for the way to that spot for MINDED seconds.
+local STAY, MINDED = 10, 300
+-- for each spot (the newest first): road = the plan it is, t = when it was asked for, stay, and took: by the end of a walk
+-- { secs = the whole way's from there, cont, cx, cy = where, t = when }
+local minds = {}
+local function mindOf(spot)
+  local now, m = GetTime(), nil
+  for i = #minds, 1, -1 do
+    local o = minds[i]
+    if o.spot == spot or now - o.t > MINDED or now < o.t then
+      table.remove(minds, i)
+      if o.spot == spot and now >= o.t and now - o.t <= MINDED then m = o end
+    end
+  end
+  m = m or { spot = spot, took = {}, stay = STAY }
+  table.insert(minds, 1, m)
+  minds[PLANS + 1] = nil
+  m.t = now
+  return m
+end
 local function endOf(plan)
   local g = plan and plan.kind ~= "cast" and (plan.walk and plan.walk.to or plan.target)
   if not (g and (g.cx or g.x)) then return nil end
   return g.cx and string.format("%s:%.5f:%.5f", g.cont, g.cx, g.cy) or string.format("%s:%.2f:%.2f", g.zone or "?", g.x, g.y)
 end
-local function holds(old, new, here)
+local function holds(m, new, here)
+  local old, took = m.road, m.took
   local a, b = endOf(old), endOf(new)
   local had, other = a and took[a], b and took[b]
   if not (had and b and a ~= b and here and here.cx and had.cont == here.cont) then return false end
@@ -1206,14 +1272,16 @@ local function holds(old, new, here)
   end
   local secs = new.eta or 0
   if other and other.cont == here.cont then secs = math.max(secs, now(other)) end
-  return secs + stay > now(had)
+  return secs + m.stay > now(had)
 end
 -- faster than anybody runs: carried off since that was measured
 local function carried(had, here)
   if not (had and here and here.cx) then return false end
   return had.cont ~= here.cont or (yards({ cont = had.cont, cx = had.cx, cy = had.cy }, here) or 0) > 60 + 25 * math.max(1, GetTime() - had.t)
 end
-function T.forgetRoute() rc.step = nil end
+function T.forgetRoute()
+  for i = #plans, 1, -1 do plans[i].step, plans[i] = nil, nil end
+end
 ns.on("CE_NAV", T.forgetRoute) -- the step, or what the collector knows about its spot, may have changed
 ns.on("CE_PROGRESS", T.forgetRoute) -- a part of the step's quest may be done, and the next one is elsewhere
 -- Is it somebody you go to: a giver, a taker, a trainer, an innkeeper, a flight master? (Not a place, a mailbox, a board or a crate.)
@@ -1227,7 +1295,13 @@ function T.route(step, here)
   if here then hz, hx, hy = here.zone, here.x, here.y end
   local cave, below = nil, nil
   if ns.Caves then cave, below = ns.Caves.at(here) end
-  if rc.step == step and rc.version == T.version and rc.zone == hz and rc.under == cave and rc.below == below then
+  rc = planOf(step)
+  if not rc then
+    rc = { step = step }
+    table.insert(plans, 1, rc)
+    plans[PLANS + 1] = nil
+  end
+  if rc.t and rc.version == T.version and rc.zone == hz and rc.under == cave and rc.below == below then
     local age = now - rc.t
     if age >= 0 and age < REPLAN_ANYWAY then
       if age < REPLAN_EVERY then return rc.plan, rc.msg end
@@ -1239,7 +1313,7 @@ function T.route(step, here)
   if not step.corpse and not cave then whole = T.among(step, whole, here) end
   local p = whole and T.stop(whole, here)
   rc.who = whole and person(step, whole)
-  rc.step, rc.version, rc.zone, rc.x, rc.y, rc.t, rc.under, rc.below, rc.cave, rc.deep = step, T.version, hz, hx, hy, now, cave, below, nil, nil
+  rc.step, rc.version, rc.zone, rc.x, rc.y, rc.t, rc.under, rc.below, rc.cave, rc.deep, rc.took = step, T.version, hz, hx, hy, now, cave, below, nil, nil, nil
   rc.plan, rc.msg = nil, p and (p.zone and ("Travel to " .. p.zone) or p.use and ("Use the " .. p.use)) or nil
   if not p or not p.zone then return nil, rc.msg end
   if cave and T.doorTo(p) == cave then -- (you are in the cave it lies in: by the cave's own way)
@@ -1255,12 +1329,13 @@ function T.route(step, here)
   if not ok then ns.fail("travel", plan); plan = nil end
   -- (the same step, to the same spot, knowing the same flight paths: the way you are on)
   local for_ = p.zone .. ":" .. tostring(p.x or p.cx) .. ":" .. tostring(p.y or p.cy) .. ":" .. T.version
-  local on, to = endOf(T.road), endOf(plan)
-  if stepFor ~= for_ or on and carried(took[on], here) then stepFor, took, stay, T.road, on = for_, {}, STAY, nil, nil end
+  local m = mindOf(for_)
+  local on, to = endOf(m.road), endOf(plan)
+  if on and carried(m.took[on], here) then m.took, m.stay, m.road, on = {}, STAY, nil, nil end
   if on and to and on ~= to then
-    if holds(T.road, plan, here) then plan = T.road else stay = stay * 2 end
+    if holds(m, plan, here) then plan = m.road else m.stay = m.stay * 2 end
   end
-  T.road = plan
+  m.road, rc.took = plan, m.took
   if plan and p.door and p.door.links then -- (a cave's own ways come afterwards: Caves.lua)
     plan.text, rc.deep = plan.text or ("The way into " .. p.door.name), ns.Caves.deep(p.door, whole)
   elseif plan and p.door then
@@ -1273,7 +1348,7 @@ function T.route(step, here)
     local door = below and cave or into and not inside(into, here) and into or not into and wayOut(here) or nil
     if door then
       plan = { kind = "walk", eta = plan.eta, legs = plan.legs, target = place({ zone = door.zone, x = door.x, y = door.y }),
-        rest = plan.eta, text = not below and plan.text or ("The way " .. (into and not below and "into " or "out of ") .. door.name), risk = plan.risk, through = plan.through, guards = plan.guards,
+        rest = plan.eta, text = not below and plan.text or ("The way " .. (into and not below and "into " or "out of ") .. door.name), risk = plan.risk, through = plan.through, guards = plan.guards, flight = plan.flight,
         walk = plan.walk or { to = plan.target, rest = plan.rest or 0, text = plan.text },
         saves = plan.saves, spares = plan.spares, deaths = plan.deaths, to = plan.to, pass = plan.pass }
     end
@@ -1290,6 +1365,59 @@ function T.route(step, here)
   T.plans = (T.plans or 0) + 1
   return plan, rc.msg
 end
+-- the number of the flight path whose flight master the arrow leads to for this step: to fly with him, or to get his path (Assist.lua)
+function T.master(step)
+  if not step or N.down() or UnitOnTaxi and UnitOnTaxi("player") then return nil end
+  local known = planOf(step)
+  local plan = known and known.plan or nil
+  if plan and plan.kind == "cast" then plan = ns.Hearth.declined(plan, M.quick()) and plan.road or nil end -- (your Hearthstone first: nobody to talk to)
+  if plan and plan.flight then return plan.flight.from end
+  if known and known.plan and not plan then return nil end
+  if step.a == "fly" then return step.master end
+  if step.path and ns.Roads then ns.Roads.pathAt(step); return step.pathId end
+  return nil
+end
+-- On a ship that has left its dock the arrow must not point back to it, as it did until the loading screen. The client doesn't say that you are on one, but
+-- it shows: near the dock your way leads to, you are carried off faster than you run (by the client's own number for that), twice in a row. Walking along
+-- the pier and away again, waiting, missing the ship and swimming are none of that. Then the arrow's line says where you are, without a direction (nobody
+-- knows how long it takes). It ends at the loading screen, in the water, dead, on a flight, and where you are carried no more: at once at a dock, elsewhere
+-- after a while (on deck you may walk against the way it goes).
+local LOOKED, FASTER, TOOFAST, ANY = 1.2, 2, 60, 17 -- seconds between two looks (a position is read anew once a second); yards a second above your own; no ship goes that fast; what counts as yours where the client doesn't tell
+local ATDOCK, DOCKS, CALM = 80, 100, 8               -- yards from the dock: that ship may be yours; from any dock: it has landed; looks without being carried
+local sea = {} -- spot, t = the last look; own = the fastest you have run since; kind, to = the ship of the dock you are at; sure = looks you were carried; on = its line; calm
+local function ownSpeed()
+  local ok, v = pcall(GetUnitSpeed or error, "player")
+  v = ok and tonumber(ns.plain(v)) or ANY
+  return v < ANY and v or ANY
+end
+local function ashore() sea = {} end
+function T.aboard(here)
+  if not (here and ns.Roads) then return sea.on end
+  if N.down() or IsSwimming and ns.plain(IsSwimming()) then ashore(); return nil end
+  local now, v = GetTime(), ownSpeed()
+  if v > (sea.own or 0) then sea.own = v end
+  local secs = sea.t and now - sea.t
+  if secs and secs >= 0 and secs < LOOKED then return sea.on end
+  local went = secs and secs > 0 and secs < 5 and ns.Roads.yards(sea.spot, here)
+  local own = sea.own
+  sea.spot, sea.t, sea.own = { zone = here.zone, x = here.x, y = here.y, cont = here.cont, cx = here.cx, cy = here.cy }, now, v
+  if not sea.on then
+    local plan = led.plan and led.plan.kind == "cast" and led.plan.road or led.plan
+    local dock, kind, to = ns.Roads.ship(plan)
+    if dock and (ns.Roads.yards(here, dock) or ATDOCK) < ATDOCK then sea.kind, sea.to, sea.near = kind, to, now
+    elseif sea.near and now - sea.near > 20 then sea.kind, sea.near = nil, nil end
+  end
+  if not (went and sea.kind) or went > TOOFAST * secs then sea.sure = 0; return sea.on end
+  if went > (own + FASTER) * secs then
+    sea.sure, sea.calm = (sea.sure or 0) + 1, 0
+    if sea.sure >= 2 and not sea.on then sea.on = "On the " .. sea.kind .. (sea.to and " to " .. sea.to or "") end
+  else
+    sea.sure, sea.calm = 0, (sea.calm or 0) + 1
+    if sea.on and (sea.calm >= CALM or sea.calm >= 2 and ns.Roads.atDock(here, DOCKS)) then ashore() end
+  end
+  return sea.on
+end
+ns.on("PLAYER_ENTERING_WORLD", ashore)
 -- the arrow's aim: heading (radians from north, like GetPlayerFacing, not yet turned by your facing), yards,
 -- and a line of advice; where the way begins with a cast, only that line and the spell's picture (or true). Cheap enough for many times a second: the plan is kept, the position is M.quick, and the
 -- sums are only done again when you have moved. The fifth: how many seconds the whole way takes from here, flights, boats and their waits included.
@@ -1300,17 +1428,33 @@ local function nextCorner(here, target, pass, only)
   if not ns.Ways then return nil end
   local ok, way, known = pcall(ns.Ways.aim, here, target, pass, only)
   if ok then return way, known end
-  ns.fail("ways", way)
-  ns.Ways.off = true -- (the arrow points straight from now on, instead of failing twenty times a second)
+  ns.Ways.failed(way) -- (on this trip the arrow points straight from now on)
+end
+-- The walking map needn't have every way out of a corner that is shut off from its zone (Roads.lua: R.corner), and then its way begins beyond the rock and goes
+-- round by other zones. Is this such a way, longer than the walk that was planned by as much as a zone is wide?
+-- (Dalaran is such a corner as well: out by its gate and round its wall is up to 700 yards more than planned, and right.)
+local ZONEROUND = 2000
+local function wayRound(here, plan, goal, rest, way)
+  local R = ns.Roads
+  if not (R and plan.eta and (R.corner(here) or R.corner(goal))) then return false end
+  local yd = yards(here, place(way)) or R.yards(here, way)
+  return yd ~= nil and yd + way.left > math.max(0, plan.eta - (rest or 0)) * T.pace() + ZONEROUND
 end
 function T.aim(step)
   if UnitOnTaxi and UnitOnTaxi("player") then
+    ashore()
     return nil, nil, "In flight", nil, T.flight and math.max(0, T.flight.ends - GetTime()) + T.flight.rest or nil
   end
   local here = M.quick()
   if T.soul() then step = T.corpse(here) end
   if not step then return nil end
+  -- (the guide knows only the area it is done in, and you are in there: the words stay, as in flight: Areas.lua)
+  local hush = ns.Areas and ns.Areas.hush(step, here)
+  if hush then return nil, nil, hush end
   local plan, msg = T.route(step, here)
+  led = rc
+  local ship = T.aboard(here)
+  if ship then return nil, nil, ship end
   local text = plan and plan.text
   if plan and plan.kind == "cast" then
     if not ns.Hearth.declined(plan, here) then return nil, nil, text, plan.icon or true, plan.eta end
@@ -1329,6 +1473,13 @@ function T.aim(step)
   end
   if known ~= true then
     way, known = nextCorner(here, goal, plan.pass, known == "looking")
+  end
+  if way and not cave and wayRound(here, plan, goal, rest, way) then -- (straight to the pass then; from the other side by the map's way up to it)
+    way, known, goal, rest, text = nil, nil, plan.target, plan.rest, plan.text
+    if not ns.Roads.corner(here) then
+      way = nextCorner(here, goal, plan.pass)
+      if way and wayRound(here, plan, goal, rest, way) then way = nil end
+    end
   end
   if way and way.lift then text = "Take the lift" elseif way and way.say then text = way.say elseif way and not text then
     -- (into a cave or out of it: Caves.lua)
@@ -1351,10 +1502,10 @@ function T.aim(step)
   if yd and way then yd = yd + way.left end
   aimPlan, aimGoal, aimWX, aimWY, aimX, aimY, aimZone, aimH, aimYd = plan, goal, way and way.cx, way and way.cy, here.x, here.y, here.zone, h, yd
   aimSecs = yd and rest and yd / T.pace() + rest + (rc.deep or 0) or nil
-  if aimSecs and known == true and here.cx then
+  if aimSecs and known == true and here.cx and rc.took then
     local key = endOf(plan)
-    local t = key and (took[key] or {})
-    if t then took[key], t.secs, t.cont, t.cx, t.cy, t.t = t, aimSecs, here.cont, here.cx, here.cy, GetTime() end
+    local t = key and (rc.took[key] or {})
+    if t then rc.took[key], t.secs, t.cont, t.cx, t.cy, t.t = t, aimSecs, here.cont, here.cx, here.cy, GetTime() end
   end
   if not h then return nil, nil, text end
   return h, yd, text, nil, aimSecs, aimWho

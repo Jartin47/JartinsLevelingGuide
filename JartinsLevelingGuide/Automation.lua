@@ -1,26 +1,49 @@
 -- Automation.lua: optional auto accept, auto turn-in, best-reward picking and combat logging. All off by default.
--- Hold Shift while talking to an NPC to skip automation for that conversation.
+-- Hold Shift while talking to an NPC to skip automation for that conversation: also after you let go of it to read.
 local _, ns = ...
 local A = {}
 ns.Automation = A
 
 local function S() return ns.db and ns.db.settings or {} end
-local function paused() return IsShiftKeyDown and IsShiftKeyDown() end
+local held, window -- Shift was down in this conversation (with whom, or true); counts the windows, to tell its end from the next page
+local function shift() -- asked again as something is about to be done
+  if IsShiftKeyDown and IsShiftKeyDown() then held = held or ns.plain(UnitGUID and UnitGUID("npc") or nil) or true end
+  return held ~= nil
+end
+local function paused() -- as a window opens
+  window = (window or 0) + 1
+  local who = ns.plain(UnitGUID and UnitGUID("npc") or nil)
+  if held and held ~= true and who and who ~= held then held = nil end -- (somebody else)
+  return shift()
+end
+-- One window closes as the next page of the same conversation opens: it is over when none has opened for a second.
+local function closed()
+  local w = window
+  ns.after(1, function() if w == window then held = nil end end)
+end
+ns.on("GOSSIP_CLOSED", closed)
+ns.on("QUEST_FINISHED", closed)
 
 -- is this a quest of the guide: by its id, or by its title where the client tells none
-local function inGuide(title, id) return title and ns.Nav.inGuide(tonumber(ns.plain(id)), title) or false end
+local function number(id) id = tonumber(ns.plain(id)); return id and id > 0 and id or nil end
+local function inGuide(title, id) return title and ns.Nav.inGuide(number(id), title) or false end
 A.inGuide = inGuide
-local function allowed(title, id)
+local function allowed(title, id) -- to hand in: whatever you hold is finished, skipped or not
   if S().autoGuideOnly == false then return true end
   return inGuide(title, id)
+end
+local function wanted(title, id) -- to accept: only what the guide wants you to have, now or later (N.wanted)
+  if S().autoGuideOnly == false then return true end
+  return title and ns.Nav.wanted(number(id), title) or false
 end
 local function shown() return GetTitleText and GetTitleText(), GetQuestID and (GetQuestID()) end -- the open quest window's
 
 -- ---------- accepting ----------
 ns.on("QUEST_DETAIL", function()
   if not S().autoAccept or paused() then return end
-  if not allowed(shown()) then return end
+  if not wanted(shown()) then return end
   ns.after(0.1, function()
+    if shift() then return end
     if QuestGetAutoAccept and QuestGetAutoAccept() and AcknowledgeAutoAcceptQuest then AcknowledgeAutoAcceptQuest()
     elseif AcceptQuest then AcceptQuest() end
   end)
@@ -49,7 +72,7 @@ ns.on("GOSSIP_SHOW", function()
     end
     if s.autoAccept then
       for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do
-        if allowed(q.title, q.questID) then C_GossipInfo.SelectAvailableQuest(q.questID); return end
+        if wanted(q.title, q.questID) then C_GossipInfo.SelectAvailableQuest(q.questID); return end
       end
     end
   elseif GetGossipActiveQuests then
@@ -65,7 +88,7 @@ ns.on("GOSSIP_SHOW", function()
       local t = { GetGossipAvailableQuests() }
       local stride = (#t % 7 == 0) and 7 or ((#t % 6 == 0) and 6 or 5)
       for i = 1, #t, stride do
-        if allowed(t[i]) and SelectGossipAvailableQuest then SelectGossipAvailableQuest((i - 1) / stride + 1); return end
+        if wanted(t[i]) and SelectGossipAvailableQuest then SelectGossipAvailableQuest((i - 1) / stride + 1); return end
       end
     end
   end
@@ -82,7 +105,7 @@ ns.on("QUEST_GREETING", function()
   end
   if s.autoAccept and GetNumAvailableQuests then
     for i = 1, GetNumAvailableQuests() do
-      if allowed(GetAvailableTitle(i)) then SelectAvailableQuest(i); return end
+      if wanted(GetAvailableTitle(i), ns.Nav.offeredId(i)) then SelectAvailableQuest(i); return end
     end
   end
 end)
@@ -94,24 +117,30 @@ ns.on("QUEST_PROGRESS", function()
   if IsQuestCompletable and IsQuestCompletable() and CompleteQuest then CompleteQuest() end
 end)
 
--- Best reward: biggest upgrade for your spec; if nothing is an upgrade, whatever sells for most.
+-- Best reward: biggest upgrade for your spec; if nothing is an upgrade, whatever sells for most. A reward can't be given
+-- back, so nothing is picked before there is something to judge by: the first gear check (8 seconds after login, and it waits
+-- out a fight), and every reward loaded. Third answer: true where it is worth asking again in a moment.
 function A.bestReward()
   local n = GetNumQuestChoices and GetNumQuestChoices() or 0
   if n <= 1 then return n == 1 and 1 or nil, nil end
   if ns.Riding and ns.Riding.gives(GetQuestID and ns.plain(GetQuestID())) then return nil, "which mount you ride is yours to say" end
+  -- While the gear suggestions are hidden (Engine.lua) nothing is chosen. Nor what sells for the most: that may be the upgrade.
+  if not ns.Engine.shown() then return nil, "the guide doesn't judge gear for now (Options, Gear advice)" end
   local ctx = ns.state and ns.state.ctx
+  if not ctx then return nil, "your gear hasn't been checked yet", true end
   local best, bestGain, bestWhy
   local cash, cashValue = nil, 0
   for i = 1, n do
     local link = GetQuestItemLink and GetQuestItemLink("choice", i)
     local _, _, qty = GetQuestItemInfo("choice", i)
-    if link then
+    if not link then return nil, "the game hasn't loaded every reward yet", true end
+    do
       local item = ns.Items.describe(link)
       if ctx and ctx.weights and item and not item.unusable then
         local ok, r = pcall(ns.Engine.compare, ctx, item, true) -- quick: the reward window can't wait for a full run
-        if ok and r and r.pct and r.pct > 0.05 and (not bestGain or r.pct > bestGain) then
-          best, bestGain = i, r.pct
-          bestWhy = r.kind == "dps" and string.format("+%.1f DPS (%+.1f%%)", r.gain, r.pct) or string.format("%+.1f%% for %s", r.pct, ctx.specName or "your spec")
+        if ok and r and r.pct and r.pct > 0.05 and (not bestGain or ns.Engine.better(r, bestGain)) then
+          best, bestGain = i, r
+          bestWhy = r.kind == "dps" and string.format("+%.1f DPS (%+.1f%%)", r.gain, r.pct) or string.format("%s for %s", ns.Engine.share(r), ctx.specName or "your spec")
           bestWhy = bestWhy .. ns.Engine.withText(r)
           if item.needsLevel then bestWhy = bestWhy .. " at level " .. item.needsLevel end
         end
@@ -174,33 +203,47 @@ local function highlight(index)
   ns.after(0.1, fit) -- (once more when the window has its size)
 end
 
-ns.on("QUEST_COMPLETE", function()
+local left = {} -- the quests whose reward the chat has left to you, while the guide judges none: it says so once for each
+local wait -- the reward window is open and nothing could be judged yet: looked at again when the gear check or the rewards are in
+local function rewards()
   local s = S()
+  wait = nil
   if border then border:Hide() end
   local n = GetNumQuestChoices and GetNumQuestChoices() or 0
-  local title = GetTitleText and GetTitleText()
+  local title, id = shown()
   if n > 1 then
-    local pick, why = A.bestReward()
+    local pick, why, again = A.bestReward()
+    if again then wait = true; return end
     if pick and s.highlightReward ~= false then
       highlight(pick)
       local link = GetQuestItemLink and GetQuestItemLink("choice", pick)
       ns.print("best reward: " .. (link or ("choice " .. pick)) .. (why and (" - " .. why) or ""))
     end
-    if not pick and why and s.autoReward then ns.print("reward: " .. why .. ". Choose one yourself.") end
-    if pick and s.autoReward and not paused() and allowed(title) then
-      ns.after(0.2, function() if GetQuestReward then GetQuestReward(pick) end end)
+    local key = not ns.Engine.shown() and (number(id) or title) or nil
+    if not pick and why and s.autoReward and not (key and left[key]) then
+      if key then left[key] = true end
+      ns.print("reward: " .. why .. ". Choose one yourself.")
     end
-  elseif s.autoTurnIn and not paused() and allowed(title) then
-    ns.after(0.2, function() if GetQuestReward then GetQuestReward(n == 1 and 1 or nil) end end)
+    if pick and s.autoReward and not paused() and allowed(title, id) then
+      ns.after(0.2, function() if GetQuestReward and not shift() then GetQuestReward(pick) end end)
+    end
+  elseif s.autoTurnIn and not paused() and allowed(title, id) then
+    ns.after(0.2, function() if GetQuestReward and not shift() then GetQuestReward(n) end end) -- (nothing to choose: 0, always a number)
   end
-end)
+end
+ns.on("QUEST_COMPLETE", rewards)
+ns.on("CE_GEAR", function() if border then border:Hide() end; if wait then rewards() end end) -- (the gear suggestions were turned on or off)
+ns.on("QUEST_FINISHED", function() wait = nil end) -- (the window is closed)
+for _, e in ipairs({ "CE_RECS", "QUEST_ITEM_UPDATE", "GET_ITEM_INFO_RECEIVED" }) do ns.on(e, function() if wait then rewards() end end) end
 
 -- ---------- the combat log ----------
 -- Turns the game's own combat log on as you log in (the owner, 2026-12-30: "add an option to automatically enable combatlogging"): the client
 -- forgets it with every login. It allows five calls in ten seconds, those of all addons together, and answers nil beyond that: then it is
--- asked again a little later. The guide turns it off only when you take the option back, and only if it was the guide that turned it on.
+-- asked again a little later. The guide turns it off only when you take the option back, and only if it was the guide that turned it on:
+-- ns.db.combatLogMine, which outlasts a /reload (the log may run on then) and ends with the next login.
 local TRIES, SOON, LATER = 5, 3, 12
-local mine, asking
+local asking, met
+local function mine(yes) if ns.db then ns.db.combatLogMine = yes or nil end end
 local function logging(new) -- true, false, or nil: no answer now
   if not LoggingCombat then return nil end
   local ok, on
@@ -212,7 +255,7 @@ local function turnOn(try)
   asking = nil
   if not S().combatLog then return end
   local on = logging()
-  if on == false then on = logging(true); if on then mine = true; ns.print("combat logging is on (Options, Quests). The game writes it to its Logs folder.") end end
+  if on == false then mine(nil); on = logging(true); if on then mine(true); ns.print("combat logging is on (Options, Quests). The game writes it to its Logs folder.") end end
   if not on and try < TRIES and LoggingCombat then
     asking = true
     ns.after(LATER, function() turnOn(try + 1) end)
@@ -228,10 +271,15 @@ function A.combatLog(on) -- the option
   if on then
     if not LoggingCombat then ns.print("this client doesn't let an addon turn combat logging on. Type /combatlog.") return end
     soon(0)
-  elseif mine then
-    mine = nil
+  elseif ns.db and ns.db.combatLogMine then
+    mine(nil)
     logging(false)
     ns.print("combat logging is off.")
   end
 end
-ns.on("PLAYER_ENTERING_WORLD", function() soon(SOON) end) -- (a dungeon's door too: another addon may have ended it there)
+ns.on("PLAYER_ENTERING_WORLD", function(_, login, reload)
+  login, reload = ns.plain(login), ns.plain(reload)
+  if login or not met and login == nil and reload == nil then mine(nil) end -- (a client that doesn't say which it is: as after a login)
+  met = true
+  soon(SOON) -- (a dungeon's door too: another addon may have ended it there)
+end)

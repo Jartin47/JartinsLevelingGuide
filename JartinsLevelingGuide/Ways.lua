@@ -64,6 +64,7 @@ local LOOK = 400          -- yards: a corner is at most this far from the one be
 local STEP = 4            -- yards between two looks at the ground along a line
 local WIDE = 9            -- yards to each side that a road's point vouches for (a narrow road's: NARROW)
 local AT = 6              -- yards from a corner: you are there
+local PAST = 5            -- yards beside a point of stairs in the open: who is beyond it has passed it, as wide as those are
 local STRAY = 40          -- yards you have moved away from the way or its next corner: it is looked for again from where you are;
 local ASTRAY = 15         -- in a city, where a wall may be in between
 local SIGHT = 60          -- yards of the way one looks ahead for the stretch one is on by now, in a city's halls
@@ -72,8 +73,10 @@ local SIDE = 1.5          -- yards to each side that have to be free where the w
 -- running ahead (at least so many yards), nearer at a sharp corner, so that you never cut it by more than CUT yards.
 local AHEAD, LEAST, CUT = 2.2, 10, 3
 local DOOR = 1.5          -- the same in a city, where the corner is a door post, and where stairs or a mouth begin
-local MOST = 12000        -- so many points looked at without getting there: no way
-local BUDGET = 1.5        -- milliseconds a time
+local MOST = 12000        -- so many points looked at without getting there: no way that can be found from so far off
+local AGAIN, FARTHER, FARTHEST = 150, 1500, 24000 -- such a search goes on by FARTHER points each time you have come AGAIN yards nearer, up to so many (the other
+                          -- answers hold AGAIN yards as well: from somewhere else there may be a way)
+local BUDGET = 2          -- milliseconds a time (up to 2.28.1 it said 1.5, but a long line was one piece of work: half of the slices took over 2, some 6 to 14)
 local RISES = 1456         -- Thunder Bluff: it stands on rises, and the land round their feet counts to the city as well
 local IDLE, ABOUT, MOVED = 40, 15, 20 -- so many yards walked without getting nearer to the goal and still about the same spot: the way is looked for again; more than MOVED between two looks is no walking
 local EMPTY = 45          -- yards from every point of the map: nothing is known about the ground there, and in a city about the walls (the arrow points straight then)
@@ -106,7 +109,8 @@ end
 -- along a way there), free = where its square's string says how far the ground is free round it, hall = the same of a city's street for who is
 -- known to be on its level, road = one of a road's or a street's, street = one of a street's or of a narrow road's, bridge = one of a road's on a
 -- bridge or a dock (or the next one on either side), mouth = one of a way from a cave's mouth over the land, edge = one with another level right beside
--- it, wet = in the water, load = what the creatures and guards beside it make a yard count more, reach = its longest way.
+-- it, stair = the same where the floor is broad enough to pass beside it (1: stairs in the open, 2: one in a cave or before its mouth: beyond), wet = in the water,
+-- load = what the creatures and guards beside it make a yard count more, reach = its longest way.
 -- into[b] = { a, cost, a, cost, ... }: from where one gets to b, and back; drop[b] the same for ways one can't go back; lift[b]. A cost
 -- under 0: the other point's square wasn't open yet when it was read, and this is only the kind of the way. fac: what each of a square's
 -- kinds of creatures makes a yard count more, mild: the same in the zones below your level (easy[Z]; for a ghost all of them are). bare[Z]: a
@@ -115,7 +119,7 @@ local function world(cont)
   local w = worlds[cont]
   if w == nil then
     local data = ns.WaysData and ns.WaysData[cont]
-    w = data and { data = data, side = data.side or ns.WaysData.side, town = {}, place = {}, n = 0, open = {}, U = {}, V = {}, Z = {}, tight = {}, free = {}, road = {}, street = {}, bridge = {}, mouth = {}, edge = {}, hall = {}, wet = {}, load = {}, into = {}, drop = {},
+    w = data and { data = data, side = data.side or ns.WaysData.side, town = {}, place = {}, n = 0, open = {}, U = {}, V = {}, Z = {}, tight = {}, free = {}, road = {}, street = {}, bridge = {}, mouth = {}, stair = {}, edge = {}, hall = {}, wet = {}, load = {}, into = {}, drop = {},
       lift = {}, reach = {}, cells = {}, near = {}, fac = {}, mild = {}, easy = {}, bare = {}, falls = {}, isle = {}, horde = UnitFactionGroup("player") == "Horde", level = soul and 1000 or UnitLevel("player") or 1, soul = soul, cost = soul and SOUL or { [0] = GROUND, STEEP } } or false
     if w and not soul then w.cost[2] = max(WADE, T.walkSpeed() / SWIM); w.cost[3] = w.cost[2] + TIRED end
     for i, zone in ipairs(w and data.zones or {}) do
@@ -169,9 +173,9 @@ local function open(w, key)
     U[id], V[id], Z[id], held[i], reach[id], w.tight[id] = u, v, zone, z % 16, 0, tight
     if what == 0 then free[id] = at; at = at + 6
     elseif what ~= 3 then
-      road[id], w.street[id], w.mouth[id], w.edge[id] = true, what == 2 or what > 6 or tight, tight and not w.town[zone] or nil, tight and what == 2 or nil
-      w.bridge[id] = what == 8 or nil
-      if what > 3 then free[id], w.hall[id] = at, tight and (what == 5 and at + 6 or at); at = at + (what == 5 and 12 or 6) end
+      road[id], w.street[id], w.mouth[id], w.edge[id] = true, what == 2 or what > 6 or tight, tight and not w.town[zone] or nil, tight and (what == 2 or what > 8) or nil
+      w.bridge[id], w.stair[id] = what == 8 or nil, what == 9 and 1 or what == 10 and 2 or nil
+      if what > 3 and what < 9 then free[id], w.hall[id] = at, tight and (what == 5 and at + 6 or at); at = at + (what == 5 and 12 or 6) end
     end
     into[id] = into[id] or {}
     local cell = floor(v / CELL) * 1024 + floor(u / CELL)
@@ -420,9 +424,10 @@ local function hallway(w, id, u0, v0, u1, v1)
 end
 -- The points that vouch for the ground at a spot and are not much farther than the nearest. Into out, the nearest first; how many. The land's and
 -- the caves' under it each for themselves, so that neither hides the other (the land's come first); low: only the caves' (true) or the land's (false).
+-- pause: called before a square is unpacked (nothing is under way here by then).
 local off = {}
-local function under(w, u, v, out, low)
-  around(w, u, v, 70)
+local function under(w, u, v, out, low, pause)
+  around(w, u, v, 70, pause)
   local U, V, Z, cells, caves = w.U, w.V, w.Z, w.cells, w.caves
   local n, bd, cd = 0, HUGE, HUGE
   for y = floor((v - 70) / CELL), floor((v + 70) / CELL) do
@@ -463,23 +468,26 @@ end
 -- Is the ground clear along a line, and what does it cost? nil: something is in between, or the map doesn't know. Followed from point to point: on
 -- it goes by the points that hang together with those before, so what lies beside a cliff doesn't lead over it. p and q are the points beside its
 -- two ends (without p it begins with those under its start, low: in a cave or not). blind0, blind1: that near to either end the map need not vouch for
--- the ground (you stand in a house, the goal is one).
-local sets = { {}, {}, {}, {} }
-local function clear(w, bad, u0, v0, u1, v1, p, q, blind0, blind1, low)
+-- the ground (you stand in a house, the goal is one). pause: a long line is work of its own (every LOOKS steps it is called, and before a square is unpacked).
+-- It may stop in the middle of a line then, and the arrow looks along others meanwhile: so a search has tables of its own for the points (sets; work).
+local mine = { {}, {}, {}, {} }
+local sets, LOOKS = mine, 4
+local function clear(w, bad, u0, v0, u1, v1, p, q, blind0, blind1, low, pause)
   local du, dv = u1 - u0, v1 - v0
   local d = sqrt(du * du + dv * dv)
   local n = max(1, floor(d / STEP))
   local s, cost = d / n, 0
   local cur, nxt, all = sets[1], sets[2], sets[3]
   local have = 0
-  if p then cur[1], have = p, 1 elseif blind0 == 0 then have = under(w, u0, v0, cur, low) end
+  if p then cur[1], have = p, 1 elseif blind0 == 0 then have = under(w, u0, v0, cur, low, pause) end
   local pu, pv = blind0 == 0 and u0 or nil, v0 -- the spot before, if the map knows it
   for k = 1, n - 1 do
     local at = k / n
     local u, v = u0 + du * at, v0 + dv * at
     local only
     if have == 0 then only = low end
-    local many = under(w, u, v, all, only)
+    if pause and k % LOOKS == 0 then pause() end
+    local many = under(w, u, v, all, only, pause)
     if many > 0 then
       local on = 0
       for a = 1, many do
@@ -585,7 +593,7 @@ local function beside(w, u, v, most, wide, from, z, pause, only)
       local id = l[i]
       if l[i + 1] <= lim and not costs[id] then
         if pause then pause() end -- (in a city that can be hundreds of lines)
-        costs[id] = clear(w, nil, u, v, U[id], V[id], nil, id, 0, 0, low)
+        costs[id] = clear(w, nil, u, v, U[id], V[id], nil, id, 0, 0, low, pause)
       end
     end
   end
@@ -600,15 +608,16 @@ local function beside(w, u, v, most, wide, from, z, pause, only)
   return #own > 0 and own or out, best
 end
 -- Is a way of that city (or cave) near a spot, and how far off is it?
-local function away(w, u, v, z) return select(2, beside(w, u, v, EMPTY, nil, nil, z, nil, true)) end
+local function away(w, u, v, z, pause) return select(2, beside(w, u, v, EMPTY, nil, nil, z, pause, true)) end
 -- The map has points no way leads away from: a court in Dalaran, a terrace. So few of them hang together (the number of one of them, or false).
-local function isle(w, id)
+local function isle(w, id, pause)
   local known = w.isle[id]
   if known ~= nil then return known end
   local seen, todo, n, name = { [id] = true }, { id }, 1, id
   while #todo > 0 do
     local x = table.remove(todo)
     local key = floor(x / 1024)
+    if pause and not w.open[key] then pause() end
     if not w.open[key] then open(w, key) end
     if n > 60 or w.falls[x] or w.lift[x] then name = false; break end
     local l = w.into[x]
@@ -627,11 +636,11 @@ function begin(w, u, v, wide, from, u1, v1, z0, z1, pause)
   local goals
   local out = {}
   for i = 1, #near, 2 do
-    local name = isle(w, near[i])
+    local name = isle(w, near[i], pause)
     if name and not goals then
       goals = {}
       local ends = beside(w, u1, v1, 200, nil, nil, z1, pause)
-      for k = 1, #ends, 2 do goals[isle(w, ends[k]) or 0] = true end
+      for k = 1, #ends, 2 do goals[isle(w, ends[k], pause) or 0] = true end
     end
     if not name or goals[name] then out[#out + 1] = near[i]; out[#out + 1] = near[i + 1] end
   end
@@ -652,8 +661,21 @@ local function field(w, u, v, tu, tv, bad, wide, z, pause)
     f.ends[#f.ends + 1] = id
   end
   table.sort(f.ends, function(a, b) if f.g[a] ~= f.g[b] then return f.g[a] < f.g[b] end return a < b end)
-  f.off, f.blind = best, z and z > 0 and min(60, best + 4) or 60
+  f.off, f.blind = best, min(60, best + 4) -- (no farther: what hides it from the nearest point may be the wall of a town)
   return f
+end
+-- The search goes on for somebody who is at (tu, tv) by now: first towards there. (What is done stays: the cheapest way from there doesn't depend on that.)
+local function turn(f, tu, tv, pause)
+  local U, V, ids, n, had, q = f.w.U, f.w.V, f.ids, f.n, {}, { ids = {}, fs = {}, n = 0 }
+  for i = 1, n do
+    local id = ids[i]
+    if not (f.done[id] or had[id]) then
+      push(q, id, f.g[id] + sqrt((U[id] - tu) ^ 2 + (V[id] - tv) ^ 2))
+      had[id] = true -- (it may have been in there several times)
+    end
+    if pause and i % 64 == 0 then pause() end
+  end
+  f.tu, f.tv, f.ids, f.fs, f.n = tu, tv, q.ids, q.fs, q.n -- (all at once: the job may be given up at any pause)
 end
 -- Go on until the cheapest of these points to begin from is known: those beside (u0, v0). pause: called now and then.
 local function widen(f, near, u0, v0, pause)
@@ -672,6 +694,7 @@ local function widen(f, near, u0, v0, pause)
     for i = 1, #l, 2 do
       local y, c = l[i], l[i + 1]
       if not done[y] then
+        if not U[y] and pause then pause() end
         if not U[y] then open(w, floor(y / 1024)) end
         if c < 0 then -- (its square is open now: what it costs)
           local du, dv = U[x] - U[y], V[x] - V[y]
@@ -694,14 +717,14 @@ local function widen(f, near, u0, v0, pause)
     end
   end
   local k = 0
-  while f.n > 0 and left > 0 and f.fs[1] < best + most do -- (what is still open can't be cheaper then)
+  while f.n > 0 and left > 0 and f.seen < (f.most or MOST) and f.fs[1] < best + most do -- (what is still open can't be cheaper then)
     local x = pop(f)
     if not done[x] then
       done[x] = true
       f.seen = f.seen + 1
-      if f.seen > MOST then break end
       if air[x] then left = left - 1; best = min(best, g[x] + air[x]) end
       local key = floor(x / 1024)
+      if pause and not w.open[key] then pause() end
       if not w.open[key] then open(w, key) end
       relax(x, w.into[x])
       if w.drop[x] then relax(x, w.drop[x], nil, true) end
@@ -727,7 +750,7 @@ local function corners(f, u, v, from, off, blind0, pause)
   local U, V, road, town, Z, easy = w.U, w.V, w.road, w.town, w.Z, w.easy
   local path, x = {}, from
   while x and x ~= 0 do path[#path + 1] = x; x = nxt[x] end
-  local n, c = #path, { u = { [0] = u }, v = { [0] = v }, id = {}, g = {}, cost = {}, lift = {}, i = {}, on = {}, edge = {} }
+  local n, c = #path, { u = { [0] = u }, v = { [0] = v }, id = {}, g = {}, cost = {}, lift = {}, i = {}, on = {}, edge = {}, stair = {} }
   -- (is the ground known where you stand, and at the goal?)
   local cu, cv, p, i, blind, low = u, v, from, 0, blind0, Z[from] == w.caves
   if under(w, u, v, sets[4], low) > 0 then p, blind, blind0 = low and from or nil, 0, 0 end -- (in a cave another floor may lie right above this one)
@@ -758,7 +781,7 @@ local function corners(f, u, v, from, off, blind0, pause)
     local du, dv = U[id] - cu, V[id] - cv
     if du * du + dv * dv > most * most then return nil, true end
     if pause then pause() end
-    return clear(w, bad, cu, cv, U[id], V[id], p, id, blind, 0, low)
+    return clear(w, bad, cu, cv, U[id], V[id], p, id, blind, 0, low, pause)
   end
   -- In a city: from here straight across a hall to the point of the way (n + 1: the goal) where that saves most. The goal's level isn't known.
   local function straight()
@@ -787,14 +810,14 @@ local function corners(f, u, v, from, off, blind0, pause)
     local gu, gv = f.u - cu, f.v - cv
     local d = sqrt(gu * gu + gv * gv)
     if i <= ride or shut(n) or d > far then return nil end
-    local all = clear(w, bad, cu, cv, f.u, f.v, p, path[n], blind, f.blind, low)
+    local all = clear(w, bad, cu, cv, f.u, f.v, p, path[n], blind, f.blind, low, pause)
     if all then return all <= most and all or nil end
     if low or gate[n] > i or d > (i == 0 and far or 250) or d > 0.9 * rest then return nil end
     for k = 1, min(4, #f.ends) do
       local id = f.ends[k]
       if id ~= path[n] and nxt[id] == 0 and not (mouth[id] or town[Z[id]]) then
         if pause then pause() end
-        all = clear(w, bad, cu, cv, f.u, f.v, p, id, blind, f.blind)
+        all = clear(w, bad, cu, cv, f.u, f.v, p, id, blind, f.blind, nil, pause)
         if all and all <= most then
           for q = n, i + 2, -1 do path[q] = nil end
           path[i + 1], n = id, i + 1
@@ -873,6 +896,16 @@ local function corners(f, u, v, from, off, blind0, pause)
   end
   local k = #c.u + 1
   c.u[k], c.v[k], c.g[k], c.i[k], c.cost[k] = f.u, f.v, 0, n, last or rest
+  for q = 1, k - 1 do -- (the corners of stairs in the open, and the map's own right beside one; of a cave's the marked ones alone, before its mouth too)
+    local broad = w.stair[c.id[q] or 0]
+    if broad then
+      c.stair[q] = true
+      for j = broad == 2 and k or max(1, q - 4), min(k - 1, q + 4) do
+        local z = Z[c.id[j] or 0]
+        if z ~= w.caves and not town[z or 0] and (c.u[j] - c.u[q]) ^ 2 + (c.v[j] - c.v[q]) ^ 2 < 225 then c.stair[j] = true end
+      end
+    end
+  end
   -- A corner on open ground is turned as early as can be: from the first of three spots on the stretch before it where the next corner is in sight.
   for k = 1, #c.u - 1 do
     if not (c.on[k] or c.on[k + 1] or c.lift[k] or c.lift[k - 1] or k + 1 < #c.u and c.lift[k + 1]) then
@@ -880,7 +913,7 @@ local function corners(f, u, v, from, off, blind0, pause)
       for part = 0.25, 0.75, 0.25 do
         local xu, xv = au + (bu - au) * part, av + (bv - av) * part
         if pause then pause() end
-        local all = clear(w, bad, xu, xv, c.u[k + 1], c.v[k + 1], c.id[k], goal and path[n] or c.id[k + 1], k == 1 and blind0 or 0, goal and f.blind or 0)
+        local all = clear(w, bad, xu, xv, c.u[k + 1], c.v[k + 1], c.id[k], goal and path[n] or c.id[k + 1], k == 1 and blind0 or 0, goal and f.blind or 0, nil, pause)
         if all and all <= c.cost[k] * (1 - part) + c.cost[k + 1] + 1 then
           c.u[k], c.v[k], c.id[k], c.cost[k], c.cost[k + 1] = xu, xv, nil, c.cost[k] * part, all
           break
@@ -898,8 +931,12 @@ local function corners(f, u, v, from, off, blind0, pause)
   return c
 end
 -- The way from a spot to a goal: the search and its corners, or nil and why. f: a search made before for the same goal. at: the point beside you.
--- z0, z1: the cities the two are in (beside).
+-- z0, z1: the cities the two are in (beside). One that got nowhere near you ("far") comes back as the third value, to go on with from where you are by
+-- then (f.far): begun anew it would look at the same points again. After FARTHEST points it is begun anew all the same.
 local function find(w, u0, v0, u1, v1, bad, f, at, pause, z0, z1)
+  if f and f.far then
+    if f.seen >= FARTHEST then f = nil else f.most = f.seen + FARTHER; turn(f, u0, v0, pause) end -- (it went the wrong way for long: one from the start may do)
+  end
   if w.rises and z0 and z1 and z0 ~= w.rises and z1 ~= w.rises then -- (who has nothing to do in Thunder Bluff isn't led up a lift and down another)
     local all = { [w.rises] = true }
     for i in pairs(bad or all) do all[i] = true end
@@ -916,9 +953,9 @@ local function find(w, u0, v0, u1, v1, bad, f, at, pause, z0, z1)
         local id, d = near[i], near[i + 1]
         if f.done[id] and f.g[id] + d < best then from, off, best = id, d, f.g[id] + d end
       end
-      return f, corners(f, u0, v0, from, off, z0 and z0 > 0 and min(EMPTY, gap + 4) or EMPTY, pause)
+      return f, corners(f, u0, v0, from, off, min(EMPTY, gap + 4), pause)
     end
-    if try > 0 and f.seen > MOST then return nil, "far" end
+    if (try > 0 or f.far) and f.seen >= (f.most or MOST) then f.far = true; return nil, "far", f end
   end
   return nil, "none"
 end
@@ -935,6 +972,7 @@ end
 -- ---------- the arrow ----------
 local function clock() return debugprofilestop and debugprofilestop() or GetTime() * 1000 end
 local trips = {} -- the last few goals: the way to each, as far as it is known
+local asked = {} -- the last question: standing still, the answer is the same (until a search is done: W.made)
 local function on() return not (W.off or ns.db and ns.db.settings.waypoints == false) end
 -- The zones to keep out of: above your level, and neither the one you are in nor the one you go to, nor one the way has to lead through. And the
 -- caves, unless you are in one or go to one (deep): a mine with two mouths is no short cut.
@@ -967,31 +1005,51 @@ local function yards(u, v, c, k)
 end
 -- work out the way of a trip a little further; done: t.c (its corners) or t.none
 local function work(t)
-  local stop = clock() + BUDGET
+  local w, stop = t.w, clock() + BUDGET
   t.pause = t.pause or function() if clock() > t.stop then coroutine.yield() end end
   t.stop = stop
   t.job = t.job or coroutine.create(function()
     local old = not t.anew and t.f or nil
     t.anew = nil
-    local f, c = find(t.w, t.u0, t.v0, t.u, t.v, t.bad, old, not t.carried and t.at or nil, t.pause, t.z, t.goes)
-    t.f = f or t.f
+    -- (a city's map has streets everywhere but in its houses: no way near you or the goal, so nothing is known there)
+    if not t.c and (t.goes > 0 and away(w, t.u, t.v, t.goes, t.pause) > EMPTY or t.z > 0 and away(w, t.u0, t.v0, t.z, t.pause) > EMPTY) then t.none = "city" return end
+    local f, c, far = find(w, t.u0, t.v0, t.u, t.v, t.bad, old, not t.carried and t.at or nil, t.pause, t.z, t.goes)
+    t.f = f or far or t.f
     t.fresh, t.none = f and c, not f and c or nil
   end)
+  t.sets = t.sets or { {}, {}, {}, {} }
+  sets = t.sets
   local ok, err = coroutine.resume(t.job)
-  if not ok then W.off = true; t.job = nil; error(err, 0) end
+  sets = mine
+  if not ok then t.job = nil; error(err, 0) end
   if coroutine.status(t.job) ~= "dead" then return end
   t.job = nil
   W.made = (W.made or 0) + 1
   if t.fresh then t.c, t.k, t.at, t.fresh, t.looked, t.su, t.bk = t.fresh, 1, t.fresh.path[1], nil, -1, nil, nil end
 end
--- a little in every frame until it is done (the arrow itself asks twenty times a second)
+-- Something in here went wrong, with that trip (nil: before there was one): the arrow points straight on it from now on, instead of failing twenty times a
+-- second. Only where it goes wrong again and again (WRONG times) all the waypoints are off until the next login, and the player is told so, once.
+local WRONG, wrong, doing = 3, 0, nil
+function W.failed(err)
+  ns.fail("ways", err)
+  local t = doing
+  if t then t.job, t.c, t.f, t.again, t.none = nil, nil, nil, nil, "wrong" end
+  asked.t, wrong = nil, wrong + 1
+  if wrong < WRONG or W.off then return end
+  W.off = true
+  ns.print("The arrow's waypoints have failed " .. WRONG .. " times, so they are off until your next login or /reload. The arrow points straight until then.")
+end
+-- a little in every frame until it is done (the arrow itself asks twenty times a second): the trip followed now, or the first of two (the way to the
+-- walk's end, and the one to the next place on it)
 local worker = CreateFrame("Frame")
 worker:Hide()
 worker:SetScript("OnUpdate", function(self)
-  local t = trips[1]
-  if not (t and t.job) or W.off then self:Hide() return end
+  local t
+  for i = 1, #trips do if not t and trips[i].job and trips[i].seen == trips[1].seen then t = trips[i] end end
+  if not t or W.off then self:Hide() return end
+  doing, t.byFrame = t, true
   local ok, err = pcall(work, t)
-  if not ok then ns.fail("ways", err) end
+  if not ok then W.failed(err) end
 end)
 -- The point of the map you are beside: on the way itself the nearer end of the stretch you walk, else one that hangs together with the last one
 -- (the nearest may lie on top of the cliff you stand under).
@@ -1086,6 +1144,56 @@ local function onward(t, u, v, k, off, pu, pv)
   end
   return to
 end
+-- Beside the way on open ground: can one go straight from here to the next corner but one, or to the next, and what does that cost? The spot it was looked
+-- from (nil: a long line is looked along a little at a time, like a search, and this one isn't done yet), the corner (false: to neither), the cost.
+local function straightOn(t, u, v, k)
+  local c, w, e = t.c, t.w, t.eye
+  if e and (e.c ~= c or e.k ~= k or (e.u - u) ^ 2 + (e.v - v) ^ 2 > 25) then e = nil end
+  if not e then
+    e = { c = c, k = k, u = u, v = v, sets = { {}, {}, {}, {} } }
+    local function pause() if clock() > e.stop then coroutine.yield() end end
+    e.job = coroutine.create(function()
+      local n, on = #c.u, c.on
+      for q = min(n, k + 1), k, -1 do
+        if q == k or not (on[q] or c.lift[k]) then
+          local all = clear(w, t.bad, u, v, c.u[q], c.v[q], t.at, q == n and c.path[#c.path] or c.id[q], t.z > 0 and 12 or EMPTY, q == n and t.f.blind or 0, nil, pause)
+          if all and (q == k or all <= yards(u, v, c, k) * open_(w, t.at) + c.cost[q]) then return q, all end
+        end
+      end
+      return false
+    end)
+  end
+  e.stop, sets, t.eye = clock() + BUDGET, e.sets, nil
+  local ok, q, all = coroutine.resume(e.job)
+  sets = mine
+  if not ok then error(q, 0) end
+  if coroutine.status(e.job) ~= "dead" then t.eye = e; return nil end
+  return e, q, all
+end
+-- Stairs in the open are wide, and so is many a cave's ramp, and nobody walks exactly in their middle: a corner of them is behind you
+-- once you are past it, up to PAST yards beside it, or nearer to what comes right after it (on the inside of a turn) than to the stretch you were on. Not where the way leads back beside itself: the next
+-- flight there is another one, whoever is on this one. Where they go straight on there is nothing to turn at, and the arrow doesn't swing to the side for
+-- it. And a way that begins in the middle of a flight, with the point of the map behind you, begins where you stand. (A cave's never farther than PAST from
+-- the corner, wherever the client says you are: so far to either side it was walked; those before its mouth twice as far.)
+local function beyond(t, u, v, k, part, off, d)
+  if part >= 1 and d <= PAST then return true end
+  local c, run = t.c, 0
+  local most = (t.z == t.w.caves or t.w.Z[c.id[k] or 0] == t.w.caves) and PAST or 2 * PAST
+  local au, av = c.u[k] - c.u[k - 1], c.v[k] - c.v[k - 1]
+  local all = au * au + av * av
+  for j = k + 1, min(k + 3, #c.u) do -- (the map has points of its own right beside a corner now and then)
+    local part2, off2 = stretch(t, u, v, j)
+    local bu, bv = c.u[j] - c.u[j - 1], c.v[j] - c.v[j - 1]
+    local len = sqrt(all * (bu * bu + bv * bv))
+    local turn = len > 0 and (au * bu + av * bv) / len or 1 -- (the cosine: 1 straight on, -1 right back)
+    if j == k + 1 and turn > 0.98 and d <= most and off <= PAST and all > PAST * PAST then return true end
+    if part2 > 0 and (d <= most and off2 < off - 0.5 or k < 3 and part2 < 1 and off2 <= 2 and c.stair[j - 1] and c.stair[j])
+      and (k == 1 or all < PAST * PAST or turn > -0.5) then return true end
+    run = run + yards(c.u[j - 1], c.v[j - 1], c, j)
+    if run > PAST then break end
+  end
+  return false
+end
 -- where to go now, or nil: straight to the goal
 local function follow(t, u, v)
   local c, w = t.c, t.w
@@ -1118,6 +1226,7 @@ local function follow(t, u, v)
         if t.byc ~= c or t.byk ~= k or d < t.byd then t.byc, t.byk, t.byd = c, k, d else go = t.byd <= 3 and d > t.byd + 0.3 end
       end
     end
+    if not go and (c.stair[k] or c.stair[k + 1] and not c.edge[k]) then go = beyond(t, u, v, k, part, off, d) end
     if not go then break end
     k = k + 1
     part, off, pu, pv = stretch(t, u, v, k)
@@ -1128,37 +1237,31 @@ local function follow(t, u, v)
   -- Beside the way (you went round something, or a fight took you there): on open ground straight on from here, if the ground is clear; on a road,
   -- or where something is in between, back to it; and where that isn't clear either, or you are far off, the way is looked for again.
   local now, ride = GetTime(), c.lift[k - 1] or c.lift[k] and yards(u, v, c, k) < 15
-  if off > 6 and not ride and abs(now - t.looked) >= 0.5 and (u ~= t.su or v ~= t.sv) then
+  if off > 6 and not ride and (t.eye or abs(now - t.looked) >= 0.5 and (u ~= t.su or v ~= t.sv)) then
     t.looked, t.su, t.sv = now, u, v
     t.at, t.carried = at(t, u, v, k)
     local plain = open_(w, t.at)
     local rest = off * plain + yards(pu, pv, c, k) + c.rest[k] -- what the way still costs from here
-    if not (on[k] or hall) then
-      for q = min(n, k + 1), k, -1 do
-        if q == k or not (on[q] or c.lift[k]) then
-          local all = clear(w, t.bad, u, v, c.u[q], c.v[q], t.at, q == n and c.path[#c.path] or c.id[q], t.z > 0 and 12 or EMPTY, q == n and t.f.blind or 0)
-          if all and (q == k or all <= yards(u, v, c, k) * plain + c.cost[q]) then
-            if q ~= k then t.k, k = q, q end
-            t.bk, t.bu, t.bv = k, u, v
-            part, off, pu, pv = 0, 0, u, v
-            rest = all + c.rest[k]
-            break
-          end
-        end
-      end
+    local from, q, all = u, nil, nil
+    if not (on[k] or hall) then from, q, all = straightOn(t, u, v, k) end
+    if q then
+      if q ~= k then t.k, k = q, q end
+      t.bk, t.bu, t.bv = k, from.u, from.v
+      part, off, pu, pv = stretch(t, u, v, k)
+      rest = all + c.rest[k]
     end
     -- you took a way of your own, or were carried off: is there a much shorter one from here by now?
-    local g = t.f.done[t.at] and t.f.g[t.at]
+    local g = from and t.f.done[t.at] and t.f.g[t.at]
     if g and g + plain * sqrt((w.U[t.at] - u) ^ 2 + (w.V[t.at] - v) ^ 2) + 25 < 0.85 * rest then t.u0, t.v0, t.again = u, v, true end
     if off > ASTRAY and stray == ASTRAY and reach(t, u, v, k, pu, pv) then stray = STRAY end
-    if off > stray or off > 12 and abs(now - (t.sought or 0)) >= 3 then
+    if from and (off > stray or off > 12 and abs(now - (t.sought or 0)) >= 3) then
       local au, av = ahead(c, u, v, k, pu, pv, max(far, 1.5 * off), cut, DOOR, w)
       if off > stray or not clear(w, t.bad, u, v, au, av, t.at, nil, EMPTY, 20) then -- (the old one holds until the new one is known)
         t.u0, t.v0, t.sought, t.again = u, v, now, true
       end
     end
   end
-  t.wait = off > 6 and not ride and (u ~= t.su or v ~= t.sv)
+  t.wait = off > 6 and not ride and (t.eye ~= nil or u ~= t.su or v ~= t.sv)
   if k == n then return nil end
   if c.edge[k] or c.edge[k - 1] then far = max(4, far / (1 + 2 * off)) end -- (soon back to the line, which may be no wider than a stair)
   local au, av, left, m = ahead(c, u, v, k, pu, pv, max(far, (on[k] and 1.5 or 4) * off), max(cut, off), max(DOOR, off), w)
@@ -1210,16 +1313,16 @@ local function upOn(w, t, u, v, z)
   return away(w, u, v, z) <= EMPTY
 end
 -- The next corner on the way from here to there, or nil: straight ahead (nothing is in between, the map doesn't know, or the way isn't worked out yet).
-local asked = {} -- the last question: standing still, the answer is the same (until a search is done: W.made)
 --   known: only a way that has been worked out before.
 function W.aim(here, target, pass, known)
+  doing = nil
   if not (on() and here and target) then return nil end
   local L = UnitLevel("player")
   if T.soul() ~= soul or L ~= level then soul, level = T.soul(), L; W.forget(); trips = {}; asked.t = nil end -- (you died, are alive again, or gained a level: the ways count otherwise)
   local t, down = asked.t, nil
   if ns.Caves then down = ns.Caves.below(here) end
   if t and target == asked.target and here.x == asked.x and here.y == asked.y and here.cx == asked.cx and here.cy == asked.cy and here.zone == asked.zone
-    and down == asked.down and t == trips[1] and t.pass == pass and W.made == asked.made and not (t.job or t.again or t.wait) then return asked.way, asked.known end
+    and down == asked.down and t == trips[1] and t.pass == pass and W.made == asked.made and not (t.job or t.again or t.wait) then t.seen = GetTime(); return asked.way, asked.known end
   asked.t = nil
   local cont, cx, cy = R.onMap(here)
   local cont2, tx, ty = R.onMap(T.place(target))
@@ -1238,17 +1341,22 @@ function W.aim(here, target, pass, known)
       break
     end
   end
-  if t and t.none and abs(t.u0 - u) + abs(t.v0 - v) > 150 then t = nil end -- (from somewhere else there may be one)
+  if t and t.none and abs(t.u0 - u) + abs(t.v0 - v) > AGAIN then -- (from somewhere else there may be one)
+    if t.none == "far" then t.u0, t.v0, t.again = u, v, true else t = nil end
+  end
   if not t then
     if known then return nil end
-    if w.n > 5000 then W.forget(); trips = {}; w = world(cont) end -- (enough unpacked for a while)
+    -- (enough unpacked for a while; but not while the way to the walk's end is still asked for beside this one: it would be looked for from the start)
+    local both = false
+    for i = 1, #trips do if trips[i].w == w and trips[i].seen == GetTime() then both = true end end
+    if w.n > 5000 and not both then W.forget(); trips = {}; w = world(cont) end
     t = { w = w, cont = cont, u = gu, v = gv, u0 = u, v0 = v, k = 1, pass = pass, from = here.zone, bad = above(w, here, target, pass, deep or z == w.caves),
       own = cont == cont2 and not here.cx and here.zone or nil }
     table.insert(trips, 1, t)
     trips[4] = nil
     t.goes = deep or w.place[target.zone or ""] or 0
-    if t.goes > 0 and away(w, gu, gv, t.goes) > EMPTY then t.none = "city" end
   end
+  doing = t
   if t.from ~= here.zone or t.pass ~= pass or z == w.caves and t.bad and t.bad[z] then
     -- Another zone, a cave, or the walk has to lead through others now: is one to be kept out of no more? Then the way is looked for again. (What has
     -- become one behind you changes nothing: at a border the way stays the same on both sides of it.)
@@ -1268,10 +1376,10 @@ function W.aim(here, target, pass, known)
     if t.c then t.u0, t.v0, t.again = u, v, true end
   end
   t.seen = GetTime()
-  if t.z > 0 and not t.c and not t.none and away(w, u, v, t.z) > EMPTY then t.none = "city" end
-  if not t.none and (t.job or not t.c or t.again) then
+  if (not t.none or t.none == "far") and (t.job or t.again or not (t.c or t.none)) then -- ("far": that holds until the search has come to you)
     t.again = nil
-    work(t)
+    if not (t.job and t.byFrame) then work(t) end -- (a frame that works on it already does no second slice for the arrow's question)
+    t.byFrame = nil
     if t.job then worker:Show() end
   end
   asked.t, asked.target, asked.x, asked.y, asked.cx, asked.cy, asked.zone, asked.made, asked.down = t, target, here.x, here.y, here.cx, here.cy, here.zone, W.made, down
@@ -1284,8 +1392,11 @@ W.trips = function() return trips end
 function W.cave(cont, u, v)
   local w = world(cont)
   if not (w and w.caves) then return nil end
-  local best = away(w, u, v, w.caves)
-  return best <= EMPTY and best or nil
+  -- (only where a cave's way is near at all: else away() gives how far the land's own ways are, and whoever logged in in a house there was taken to be in the cave)
+  local l, near = points(w, u, v, EMPTY), false
+  for i = 1, #l, 2 do near = near or w.Z[l[i]] == w.caves and l[i + 1] <= EMPTY end
+  local best = near and away(w, u, v, w.caves)
+  return best and best <= EMPTY and best or nil
 end
 W._ = { world = world, open = open, around = around, points = points, joined = joined, under = under, clear = clear, beside = beside, follow = follow, sees = sees }
 ns.on("PLAYER_ENTERING_WORLD", function() W.forget(); trips = {} end)

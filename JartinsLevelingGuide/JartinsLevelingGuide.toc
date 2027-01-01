@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: Jartin's Leveling Guide
-## Notes: Story-first quest guide with gear advice for every class. /jlg
+## Notes: Story-first quest guide for every class. /jlg
 ## X-License: GPL-3.0-only
 ## Author: Jartin
-## Version: 2.27.3
+## Version: 2.28.7
 ## SavedVariables: JLGDB
 ## OptionalDeps: TomTom
 
@@ -15,6 +15,8 @@ QuestMobs.lua
 NpcIds.lua
 QuestSpots.lua
 WorkSpots.lua
+AreaSpots.lua
+ToolsData.lua
 QuestLinks.lua
 TalentPaths.lua
 Specs.lua
@@ -24,6 +26,7 @@ Engine.lua
 Nav.lua
 Drops.lua
 Collector.lua
+Tools.lua
 Measure.lua
 Share.lua
 TravelData.lua
@@ -33,11 +36,13 @@ CavesData.lua
 Caves.lua
 Roads.lua
 Ways.lua
+Areas.lua
 Hearth.lua
 TrainingData.lua
 Training.lua
 RidingData.lua
 Riding.lua
+FlightNames.lua
 Flights.lua
 SupplyData.lua
 Supply.lua
@@ -62,5 +67,7 @@ Windows.lua
 Talents.lua
 Automation.lua
 Assist.lua
+Actions.lua
+StepBoxes.lua
 Tidy.lua
 Ask.lua

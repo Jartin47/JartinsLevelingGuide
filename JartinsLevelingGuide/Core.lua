@@ -1,6 +1,6 @@
 -- Core.lua: saved data, event bus, item reading, character snapshot export
 local ADDON, ns = ...
-ns.VERSION = "2.27.3"
+ns.VERSION = "2.28.7"
 -- Where a player can paste a /jlg export code for the guide's author: the author's form, written short enough to
 -- type from the export window. The uploader posts to the same form.
 ns.CONTRIBUTE_AT = "forms.gle/oQCDgwnpdmfdC45J9"
@@ -374,6 +374,32 @@ function ns.unitId(unit)
   if kind == "GameObject" then return -id end
   return nil
 end
+-- The names the guide itself has for people and things: its steps, the lists of NPCs and of flight masters.
+local people
+function ns.knownName(name)
+  if type(name) ~= "string" then return false end
+  if not people then
+    people = {}
+    for n in pairs(ns.NpcIds or {}) do people[n] = true end
+    for _, f in pairs(ns.FlightNames or {}) do people[f[1]] = true end
+    for _, r in ipairs(ns.Routes or {}) do
+      for _, arc in ipairs(r.arcs) do for _, st in ipairs(arc.steps) do if st.npc then people[st.npc] = true end end end
+    end
+  end
+  return people[name] == true
+end
+-- Whom the guide may write down: the name and the number of an NPC or an object, never a player and never somebody's
+-- pet. (A player who shares a quest stands where its giver would.) Where the client gives no number the guide has to
+-- know the name; in doubt it is nobody.
+function ns.somebody(unit)
+  local name = plain((UnitName(unit)))
+  if type(name) ~= "string" or name == "" then return nil end
+  if UnitIsPlayer and plain((UnitIsPlayer(unit))) then return nil end
+  local id = ns.unitId(unit)
+  if id then return name, id end
+  if UnitPlayerControlled and plain((UnitPlayerControlled(unit))) then return nil end
+  if ns.knownName(name) then return name end
+end
 
 local function classicTrees()
   if not (GetNumTalentTabs and GetTalentTabInfo and GetNumTalents and GetTalentInfo) then return nil end
@@ -572,7 +598,8 @@ local function buildShape(configID, treeID)
   for _, n in ipairs(nodes) do
     for _, target in ipairs(n.edges) do
       local tn = byID[target]
-      if tn and tn.g == n.g and not tn.prereq and n.tier then tn.prereq = { tier = n.tier, col = n.col } end
+      -- (never upwards: such an arrow only joins two talents, and taken for one that is needed it made each wait for the other)
+      if tn and tn.g == n.g and not tn.prereq and n.tier and (not tn.tier or n.tier <= tn.tier) then tn.prereq = { tier = n.tier, col = n.col } end
     end
   end
   return { treeID = treeID, groups = groups, missing = missing, n = #nodes }
@@ -1032,12 +1059,43 @@ function ns.readLocation()
 end
 
 -- ---------- player identity ----------
+-- A new table at every call. Nobody may change a field of one they were given: Nav.lua (takes) keeps its answers by the table itself and would go on
+-- giving those of before.
 function ns.identity()
   local _, classFile = UnitClass("player")
   local _, raceFile = UnitRace("player")
   local faction = UnitFactionGroup("player")
   return { class = classFile, race = raceFile, faction = faction, level = UnitLevel("player"),
-    className = (UnitClass("player")), raceName = (UnitRace("player")) }
+    className = (UnitClass("player")), raceName = (UnitRace("player")), hard = ns.hardcore() }
+end
+
+-- Is this a Hardcore character, whom a death ends? true, false, or nil where the client gives no answer. "Never suggest this to a hardcore
+-- character" (the owner, 2026-12-31, about a quest that wants you to die): such a step (dies = true in the routes) is there only after a clear no
+-- (Nav.lua, stepFits). It is part of who you are (ns.identity), kept with the character, asked again every few seconds (fresh: now), and who was
+-- one once stays one. A no holds only as long as the client gives it: where it says nothing, a no kept from before is none.
+-- When the answer changes, the guide looks at your steps again: once, and after this (it may be asked in the middle of such a look).
+local said, asked
+local function askHard()
+  local G, c, rule = C_GameRules, ns.char, Enum and Enum.GameRule and Enum.GameRule.HardcoreRuleset
+  local function ask(f, ...)
+    local ok, v = pcall(f or error, ...)
+    v = ok and ns.plain(v)
+    if type(v) == "boolean" and ok then return v end
+  end
+  if c and c.hardcore then return true end
+  local a, b = nil, nil
+  if G then a = ask(G.IsHardcoreActive); if rule ~= nil then b = ask(G.IsGameRuleActive, rule) end end
+  local v = a or b
+  if v == nil then v = a end -- (one of the two said no, the other nothing)
+  if c and v ~= nil then c.hardcore = v end
+  return v
+end
+function ns.hardcore(fresh)
+  local t, was, first = GetTime(), said, not asked
+  if asked and t - asked < 5 and t >= asked and not fresh then return said end
+  asked, said = t, askHard()
+  if not first and said ~= was then ns.after(0, function() ns.fire("CE_NAV") end) end
+  return said
 end
 
 -- ---------- full snapshot (the export file) ----------
@@ -1170,7 +1228,7 @@ ns.on("ADDON_LOADED", function(name)
   -- defaults; automation is off until you turn it on
   local defaults = { tooltips = true, toasts = true, levelFilter = true, storyExtras = true, arrow = true, arrowLocked = false,
     arrowScale = 1, minimap = true, minimapAngle = 210, autoAccept = false, autoTurnIn = false, autoGuideOnly = true,
-    autoReward = false, combatLog = false, highlightReward = true, marks = true, questFocus = true, questWatch = false,
+    autoReward = false, combatLog = false, highlightReward = true, gearSuggestions = false, marks = true, targetPanel = true, itemPanel = true, questFocus = true, questWatch = false,
     dungeonLine = true, dungeonBeside = true, hearth = true, training = true, flightPaths = true, waypoints = true, shopping = true, riding = true }
   for k, v in pairs(defaults) do if db.settings[k] == nil then db.settings[k] = v end end
   ns.db = db
