@@ -7,6 +7,20 @@ suggestions are off for now, for every spec: the stat values behind them are sti
 
 Type `/jlg` in game. The tracker is on screen from the start: right-click it for its menu. The minimap button shows or hides it (left-click) and opens Options (right-click).
 
+## What it looks like
+
+**What to do now** stands in a box above the tracker, with your chapter and your trainer below it:
+
+![The step box and the tracker](.github/images/tracker.png)
+
+**The arrow** leads you there, and a click on **Active Targets** targets who you need:
+
+![The arrow, with what to do under it](.github/images/arrow.png) ![Active Targets](.github/images/active-targets.png)
+
+**The full guide** shows every chapter with its steps, ticked off as you go:
+
+![The full guide](.github/images/full-guide.png)
+
 ## Install
 1. Download the latest `JartinsLevelingGuide.zip` from Releases.
 2. Unzip it into `World of Warcraft\_forever_\Interface\AddOns\` so you have `AddOns\JartinsLevelingGuide\JartinsLevelingGuide.toc`.
